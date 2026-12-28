@@ -1,5 +1,6 @@
 // Daten: gemeinsame Datenbank der Seite oder, außerhalb von Claude, nur im Arbeitsspeicher.
 import { RuleError, modern } from './core.js';
+import { host } from './host.js';
 // meals und orders stammen aus früheren Fassungen und werden nicht mehr angezeigt oder angelegt.
 const NAMES = ['types', 'customers', 'meals', 'assets', 'orders', 'settings'];
 export const data = Object.fromEntries(NAMES.map((n) => [n, []]));
@@ -11,7 +12,7 @@ export const by = (list, id) => data[list].find((x) => x.id === id);
 
 export async function start(onChange, sample) {
   changed = onChange;
-  db = window.claude?.use ? await window.claude.use('db') : null;
+  db = host ? await host.use('db') : null;
   if (!db) { status.mode = 'vorschau'; Object.assign(data, sample()); return changed(); }
   const ready = new Set(), late = setTimeout(() => { status.message = 'Die Daten sind gerade nicht erreichbar. Es wird weiter versucht.'; changed(); }, 10000);
   for (const n of NAMES) {
@@ -48,9 +49,12 @@ async function lock(path, probe) {
   }
   throw new RuleError('BELEGT', 'Dieser Eintrag wird gerade auf einem anderen Gerät gebucht. Bitte noch einmal versuchen.');
 }
-async function fresh(path) {
-  for (let i = 0; i < 4; i++) { const s = await again(() => db.doc(path).get()); if (!s.metadata.fromCache) return s.exists ? JSON.parse(JSON.stringify(s.data())) : null; await wait(400); }
+async function fresh(ref) {
+  for (let i = 0; i < 4; i++) { const s = await again(() => ref.get()); if (!s.metadata.fromCache) return s.exists ? JSON.parse(JSON.stringify(s.data())) : null; await wait(400); }
   throw new RuleError('OFFLINE', 'Keine Verbindung. Es wurde nichts gebucht.');
+}
+async function write(ref, doc) { // Kurze Störung: denselben Stand noch einmal schreiben, aber nur solange die Sperre sicher hält.
+  for (const began = Date.now(); ;) { try { return await ref.set(doc); } catch (e) { if (!['unavailable', 'resource_exhausted'].includes(e.code) || Date.now() - began > 1500) throw e; await wait(400); } }
 }
 // Buchung: Eintrag sperren, frisch lesen, Regel anwenden, einmal schreiben.
 const queues = new Map();
@@ -58,12 +62,14 @@ export function change(n, id, fn) {
   const key = n + '/' + id, run = async () => {
     mustBeReady();
     if (!db) { const next = await fn(by(n, id)); local(n, id, strip(next)); changed(); return next; }
-    const read = async () => { const now = await fresh(key); if (!now) throw new RuleError('WEG', 'Dieser Eintrag ist nicht mehr vorhanden.'); return up(n, now); };
+    const ref = db.doc(key), read = async () => { const now = await fresh(ref); if (!now) throw new RuleError('WEG', 'Dieser Eintrag ist nicht mehr vorhanden.'); return up(n, now); };
     await lock(key, async () => { await fn({ ...(await read()), id }); });
-    const now = await read();
-    const next = await fn({ ...now, id }), began = Date.now();
-    // Kurze Störung: denselben Stand noch einmal schreiben, aber nur solange die Sperre sicher hält.
-    for (;;) { try { await db.doc(key).set(strip(next)); break; } catch (e) { if (!['unavailable', 'resource_exhausted'].includes(e.code) || Date.now() - began > 1500) throw e; await wait(400); } }
+    // Hat jemand anderes dazwischen geschrieben, wird frisch gelesen und die Regel neu geprüft.
+    let next;
+    for (let i = 0; ; i++) {
+      next = await fn({ ...(await read()), id });
+      try { await write(ref, strip(next)); break; } catch (e) { if (e.code !== 'conflict' || i > 5) throw e; await wait(100 + Math.random() * 300); }
+    }
     local(n, id, strip(next)); changed();
     return next;
   };

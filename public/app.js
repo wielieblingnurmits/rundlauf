@@ -1,5 +1,6 @@
 import * as C from './core.js';
 import * as S from './store.js';
+import { host, findHost } from './host.js';
 import { lib, qrSvg, assetSheet } from './labels.js';
 import { sampleData } from './sample.js';
 
@@ -32,23 +33,55 @@ const role = { known: false, office: false, asDriver: kept('ansicht') === 'fahre
 const driver = () => !role.office || role.asDriver;
 async function findRole() {
   let done = false; const set = (office) => { role.office = office; role.known = true; route(); };
-  if (!window.claude?.use) return set(true); // Vorschau
+  if (!host) return set(true); // Vorschau
   const late = setTimeout(() => { if (!done) set(false); }, 10000);
-  const user = await window.claude.use('user').catch(() => null), office = (await user?.canEdit().catch(() => false)) ?? false;
+  const user = await host.use('user').catch(() => null), office = (await user?.canEdit().catch(() => false)) ?? false;
   done = true; clearTimeout(late); set(office);
 }
 
 // ---- Hinweise
 let toastTimer;
 function toast(text) { const p = document.createElement('p'); p.textContent = text; $('#toast').replaceChildren(p); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').replaceChildren(), 5000); }
-const message = (e) => { if (e instanceof C.RuleError) return e.message; console.error(e); return ({ invalid_argument: 'Das konnte nicht gespeichert werden. Möglicherweise fehlt hier das Schreibrecht.', quota_exceeded: 'Der Speicherplatz ist voll. Es wurde nichts gespeichert.', revoked: 'Die Verbindung zu den Daten wurde beendet. Bitte die Seite neu laden.' })[e.code] || (e.code ? 'Gerade nicht erreichbar. Bitte noch einmal versuchen.' : e.message || 'Das hat nicht geklappt.'); };
+const message = (e) => { if (e instanceof C.RuleError) return e.message; console.error(e); return ({ forbidden: 'Dafür fehlt dir die Berechtigung.', conflict: 'Dieser Eintrag wurde gerade auf einem anderen Gerät geändert. Bitte noch einmal versuchen.', invalid_argument: 'Das konnte nicht gespeichert werden. Möglicherweise fehlt hier das Schreibrecht.', quota_exceeded: 'Der Speicherplatz ist voll. Es wurde nichts gespeichert.', revoked: 'Die Verbindung zu den Daten wurde beendet. Bitte die Seite neu laden.' })[e.code] || (e.code ? 'Gerade nicht erreichbar. Bitte noch einmal versuchen.' : e.message || 'Das hat nicht geklappt.'); };
 async function guard(fn, done) { try { const r = await fn(); if (done) toast(done); return r; } catch (e) { toast(message(e)); } }
 const summary = (r, one, many, verb) => toast(`${count(r.done, one, many)} ${verb}.` + (r.errors.length ? ` ${r.errors.length} nicht: ${message(r.errors[0])}` : ''));
+
+// ---- Anmeldung und Zugänge (nur auf dem eigenen Server)
+const ROLES = { admin: 'Admin', buero: 'Büro', fahrer: 'Fahrer' }, MIN = 8;
+let users = [];
+const openSettings = async () => { if (!driver() && host?.user?.role === 'admin') users = await host.users(); openForm(driver() ? 'driver' : 'settings'); };
+const newPassword = (fd) => { const p = String(fd.get('password') || ''); if (p.length < MIN) throw new C.RuleError('KURZ', `Das Passwort braucht mindestens ${MIN} Zeichen.`); if (fd.has('repeat') && p !== fd.get('repeat')) throw new C.RuleError('UNGLEICH', 'Die beiden Passwörter sind nicht gleich.'); return p; };
+const suggest = () => { const l = 'abcdefghjkmnpqrstuvwxyz23456789', v = crypto.getRandomValues(new Uint32Array(12)); return [...v].map((x) => l[x % l.length]).join('').replace(/(.{4})(?=.)/g, '$1-'); };
+const pw = (n, label, auto) => L(label, `<input name="${n}" type="password" autocomplete="${auto}" maxlength="200">`);
+const nameField = (v = '', more = '') => L('Benutzername', `<input name="login" value="${esc(v)}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" ${more}>`);
+const accountBox = () => (host?.server ? `<h3 style="margin:22px 0 4px">Dein Zugang</h3><p class="sub" style="margin-bottom:10px">Angemeldet als ${esc(host.user.name)} (${ROLES[host.user.role]})</p><div class="acts"><button type="button" data-act="form" data-form="password">Passwort ändern</button><button type="button" data-act="logout">Abmelden</button></div>` : '');
+const usersBox = () => (host?.user?.role === 'admin' ? `<h3 style="margin:22px 0 4px">Zugänge</h3><ul class="rows users">${users.map((u) => `<li><button type="button" class="row" data-act="form" data-form="user" data-arg="${esc(u.id)}"><span class="grow"><b>${esc(u.name)}</b><span class="sub">${esc(u.login)}${u.seen ? `, zuletzt angemeldet ${when(u.seen)}` : ', noch nie angemeldet'}</span></span><span class="pill ${u.active ? (u.role === 'fahrer' ? 'draussen' : 'frei') : ''}">${u.active ? ROLES[u.role] : 'Gesperrt'}</span></button></li>`).join('')}</ul><button type="button" data-act="form" data-form="user">Neuer Zugang</button>` : '');
+function gate() { // Anmelden, Ersteinrichtung oder eigenes Passwort wählen
+  const u = host.user, kind = u ? 'fresh' : host.setup ? 'setup' : 'login';
+  const [title, sub, fields, label] = {
+    login: ['Anmelden', '', nameField() + pw('password', 'Passwort', 'current-password'), 'Anmelden'],
+    setup: ['Rundlauf einrichten', 'Lege den ersten Zugang an. Damit steuerst du später alle anderen.', L('Dein Name', '<input name="name" autocomplete="name" maxlength="80">') + nameField() + pw('password', `Passwort <small>(mindestens ${MIN} Zeichen)</small>`, 'new-password') + pw('repeat', 'Passwort wiederholen', 'new-password') + L('Einrichtungscode', '<input name="code" type="password" autocomplete="off">'), 'Einrichten'],
+    fresh: [`Hallo ${esc(u?.name)}`, 'Bitte wähle jetzt dein eigenes Passwort.', pw('old', 'Startpasswort', 'current-password') + pw('password', `Neues Passwort <small>(mindestens ${MIN} Zeichen)</small>`, 'new-password') + pw('repeat', 'Neues Passwort wiederholen', 'new-password'), 'Weiter'],
+  }[kind];
+  document.body.classList.add('gate'); $('#notice').hidden = true;
+  $('#main').innerHTML = `<form id="gate" class="panel" novalidate><h1>${title}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}${fields}<p class="err" role="alert" hidden></p><button class="main">${label}</button>${u ? '<button type="button" data-act="logout">Abmelden</button>' : ''}</form>`;
+  const f = $('#gate'); $('input', f).focus({ preventScroll: true });
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault(); const b = $$('button', f), err = $('.err', f), fd = new FormData(f); if (b[0].disabled) return;
+    b.forEach((x) => (x.disabled = true)); err.hidden = true;
+    try {
+      if (kind === 'login') await host.login(must(fd, 'login', 'Benutzername'), String(fd.get('password')) || must(fd, 'password', 'Passwort'));
+      if (kind === 'setup') await host.firstAdmin({ name: must(fd, 'name', 'Dein Name'), login: must(fd, 'login', 'Benutzername'), code: must(fd, 'code', 'Einrichtungscode') }, newPassword(fd));
+      if (kind === 'fresh') await host.password(String(fd.get('old')), newPassword(fd));
+      location.reload();
+    } catch (x) { err.textContent = message(x); err.hidden = false; b.forEach((y) => (y.disabled = false)); }
+  });
+}
 
 // ---- Dialoge
 let form = null; // { key, arg, submit }
 function openForm(key, arg, restore) {
-  if (driver() && !['damage', 'picture', 'driver'].includes(key)) return;
+  if (driver() && !['damage', 'picture', 'driver', 'password'].includes(key)) return;
   const f = FORMS[key](arg);
   if (!f) return;
   form = { key, arg, submit: f.submit };
@@ -56,7 +89,7 @@ function openForm(key, arg, restore) {
   d.innerHTML = `<form method="dialog" novalidate><h2 id="dlg-title">${esc(f.title)}</h2>${f.body}<p class="err" role="alert" hidden></p><div class="foot">${f.extra || ''}<button type="button" data-act="close">${f.cancel || 'Abbrechen'}</button>${f.label ? `<button class="main" type="submit">${esc(f.label)}</button>` : ''}</div></form>`;
   f.ready?.(d, restore);
   if (restore) for (const [k, v] of restore) { const e = d.querySelector(`[name="${CSS.escape(k)}"]`); if (e) e.type === 'checkbox' ? (e.checked = true) : (e.value = v); }
-  d.className = ['reason', 'confirm', 'alias', 'type', 'assign', 'settings', 'damage', 'driver'].includes(key) ? 'small' : '';
+  d.className = ['reason', 'confirm', 'alias', 'type', 'assign', 'damage', 'driver', 'password', 'user'].includes(key) ? 'small' : '';
   if (!d.open) d.showModal();
 }
 const closeForm = () => { form = null; $('#dlg').close(); };
@@ -77,7 +110,17 @@ const L = (label, control, cls = '') => `<label class="${cls}">${label}${control
 
 
 const FORMS = {
-  driver: () => ({ title: 'Einstellungen', label: 'Speichern', body: `<label style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="sound"${sound ? ' checked' : ''} style="margin:0">Ton und Vibration beim Scannen</label>${role.office ? '<div class="acts" style="margin-top:20px"><button type="button" data-act="view" data-to="buero">Fahreransicht verlassen</button></div>' : ''}`, submit: (fd) => setSound(fd.has('sound')) }),
+  password: () => ({ title: 'Passwort ändern', label: 'Speichern', body: pw('old', 'Bisheriges Passwort', 'current-password') + pw('password', `Neues Passwort <small>(mindestens ${MIN} Zeichen)</small>`, 'new-password') + pw('repeat', 'Neues Passwort wiederholen', 'new-password'), submit: async (fd) => { await host.password(String(fd.get('old')), newPassword(fd)); toast('Passwort geändert. Andere Geräte sind jetzt abgemeldet.'); } }),
+  user: (id) => { const u = users.find((x) => x.id === id), self = u && u.id === host.user.id;
+    return { title: u ? u.name : 'Neuer Zugang', label: u ? 'Speichern' : 'Anlegen', extra: u && !self ? `<button type="button" class="danger" data-act="user-drop" data-id="${esc(u.id)}">Löschen</button>` : '', body: `<div class="f">${L('Name', `<input name="name" value="${esc(u?.name)}" autocomplete="off" maxlength="80">`, 'w')}
+      <div class="w">${nameField(u?.login, u ? 'readonly' : '').replace('autocomplete="username"', 'autocomplete="off"')}</div>
+      ${L('Rolle', `<select name="role">${Object.entries(ROLES).map(([k, v]) => `<option value="${k}"${k === (u?.role || 'fahrer') ? ' selected' : ''}>${v}</option>`).join('')}</select>`, 'w')}
+      <p class="sub w">Fahrer: nur Beladen, Abholen und Schäden. Büro: alles außer Zugänge. Admin: alles.</p>
+      ${self ? '' : L(u ? 'Neues Startpasswort <small>(leer lassen, wenn es bleiben soll)</small>' : 'Startpasswort', `<input name="password" value="${u ? '' : suggest()}" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200">`, 'w')}
+      ${self ? '' : '<p class="sub w">Gib es persönlich weiter. Beim ersten Anmelden wird ein eigenes Passwort gewählt.</p>'}
+      ${u && !self ? `<label class="w" style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="active"${u.active ? ' checked' : ''} style="margin:0">Darf sich anmelden</label>` : ''}</div>`,
+      submit: async (fd) => { const p = fd.get('password'); await host.saveUser({ id: u?.id, login: u?.login || must(fd, 'login', 'Benutzername'), name: must(fd, 'name', 'Name'), role: fd.get('role'), active: !u || self || fd.has('active') }, u && !p ? '' : newPassword(fd)); if (self) return location.reload(); await openSettings(); toast(u ? 'Zugang gespeichert.' : 'Zugang angelegt.'); } }; },
+  driver: () => ({ title: 'Einstellungen', label: 'Speichern', body: `<label style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="sound"${sound ? ' checked' : ''} style="margin:0">Ton und Vibration beim Scannen</label>${role.office ? '<div class="acts" style="margin-top:20px"><button type="button" data-act="view" data-to="buero">Fahreransicht verlassen</button></div>' : ''}${accountBox()}`, submit: (fd) => setSound(fd.has('sound')) }),
   reason: ({ title, text = '', label = 'Bestätigen', run }) => run && ({ title, label, body: `${text ? `<p style="margin-bottom:16px">${esc(text)}</p>` : ''}${L('Grund', '<input name="reason" maxlength="300" autocomplete="off">')}`, submit: (fd) => run(must(fd, 'reason', 'Grund')) }),
   damage: (id) => { const a = S.by('assets', id); if (!a) return null; shots.forEach((s) => URL.revokeObjectURL(s.url)); shots = [];
     const can = pictures || S.status.mode === 'vorschau', pick = (n, attrs, l) => `<label class="btn">${l}<input type="file" id="${n}" accept="image/*" ${attrs} hidden></label>`;
@@ -122,7 +165,7 @@ const FORMS = {
     submit: async (fd) => { const c = txt(fd, 'custId'), why = must(fd, 'reason', 'Grund'); const r = await S.each(l, (a) => S.change('assets', a.id, (x) => C.assign(x, c, name('customers', c), why))); if (!r.done) throw r.errors[0]; summary(r, 'Behälter', 'Behälter', 'zugeordnet'); } }; },
   alias: (id) => ({ title: 'Weiteren Code verknüpfen', label: 'Verknüpfen', body: L('Code des Herstellers', '<input name="code" autocomplete="off">'), submit: async (fd) => { const c = C.norm(must(fd, 'code', 'Code')); if (C.codeTaken(D.assets, c)) throw new C.RuleError('DOPPELT', 'Dieser Code gehört schon zu einem Behälter.'); await S.change('assets', id, (a) => ({ ...a, alias: [...a.alias, c], log: [...a.log, { at: Date.now(), what: `Code verknüpft: ${c}` }] })); } }),
   type: (id) => { const t = S.by('types', id) || {}; return { title: 'Behältertyp', label: 'Speichern', body: `<div class="f">${L('Name', `<input name="name" value="${esc(t.name)}">`)}${L('Rückgabe nach Tagen', `<input name="returnDays" inputmode="numeric" placeholder="Standard" value="${esc(t.returnDays)}">`)}</div>`, submit: async (fd) => { await S.save('types', id || C.uid(), { ...t, name: must(fd, 'name', 'Name'), returnDays: whole(fd, 'returnDays', 'Rückgabe nach Tagen') }); toast('Behältertyp gespeichert.'); } }; },
-  settings: () => { const demo = Object.values(D).flat().some((x) => x.id.startsWith('bsp-')); return { title: 'Einstellungen', label: 'Speichern', body: `<div class="f">${L('Rückgabe nach Tagen <small>(wenn nichts anderes festgelegt ist)</small>', `<input name="returnDays" inputmode="numeric" value="${esc(S.settings().returnDays)}">`, 'w')}<label class="w" style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="sound"${sound ? ' checked' : ''} style="margin:0">Ton und Vibration beim Scannen</label></div>
+  settings: () => { const demo = Object.values(D).flat().some((x) => x.id.startsWith('bsp-')); return { title: 'Einstellungen', label: 'Speichern', body: `${usersBox()}${accountBox()}${host?.server ? '<h3 style="margin:22px 0 8px">Allgemein</h3>' : ''}<div class="f">${L('Rückgabe nach Tagen <small>(wenn nichts anderes festgelegt ist)</small>', `<input name="returnDays" inputmode="numeric" value="${esc(S.settings().returnDays)}">`, 'w')}<label class="w" style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="sound"${sound ? ' checked' : ''} style="margin:0">Ton und Vibration beim Scannen</label></div>
       <h3 style="margin:22px 0 0">Behältertypen</h3><div class="chips">${D.types.map((t) => `<button type="button" data-act="form" data-form="type" data-arg="${esc(t.id)}">${esc(t.name)}</button>`).join('')}<button type="button" data-act="form" data-form="type">Neuer Typ</button></div>
       <h3 style="margin:22px 0 4px">Fahreransicht</h3><p class="sub" style="margin-bottom:10px">Nur Beladen, Abholen und Schäden. Gilt für dieses Gerät.</p><button type="button" data-act="view" data-to="fahrer">Zur Fahreransicht wechseln</button>
       <h3 style="margin:22px 0 8px">Beispieldaten</h3>${demo ? '<button type="button" class="danger" data-act="sample-clear">Beispieldaten entfernen</button>' : '<button type="button" data-act="sample-load">Beispieldaten laden</button>'}`,
@@ -132,7 +175,7 @@ const FORMS = {
 // ---- Fotos: verkleinert als eigene Datei gespeichert, im Behälter steht nur die Kennung
 let pictures = null, shots = []; // shots: ausgewählte Fotos im offenen Formular { blob, url, id }
 const MAX_SHOTS = 6;
-const picSrc = (id) => (/^[\w-]{8,80}$/.test(id) ? '/_blob/' + id : String(id).startsWith('blob:') ? id : '');
+const picSrc = (id) => (/^[\w-]{8,80}$/.test(id) ? (host?.photo?.(id) || '/_blob/' + id) : String(id).startsWith('blob:') ? id : '');
 const drawShots = () => { const l = $('#shots-list'); if (l) l.innerHTML = shots.map((s, i) => `<span><img src="${esc(s.url)}" alt="Foto ${i + 1}"><button type="button" data-act="shot-del" data-i="${i}" aria-label="Foto ${i + 1} entfernen">✕</button></span>`).join(''); };
 const formError = (t) => { const e = $('#dlg .err'); if (e) { e.textContent = t; e.hidden = !t; } };
 async function addShots(files) {
@@ -142,7 +185,7 @@ async function addShots(files) {
     try {
       const img = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); img.close();
-      const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.82)); if (!blob) throw new Error('leer');
+      const shrink = (q) => new Promise((ok) => c.toBlob(ok, 'image/jpeg', q)); let blob = await shrink(0.82); if (blob?.size > 1.5e6) blob = await shrink(0.5); if (!blob) throw new Error('leer');
       if (into !== shots || form?.key !== 'damage') return; // Formular wurde inzwischen geschlossen
       into.push({ blob, url: URL.createObjectURL(blob) }); drawShots();
     } catch { formError('Dieses Bild lässt sich nicht lesen. Bitte ein anderes wählen.'); }
@@ -211,7 +254,7 @@ const PAGES = {
       <dl class="facts three"><div><dt>Typ</dt><dd>${esc(name('types', a.typeId))}</dd></div><div><dt>Gehört fest zu</dt><dd>${esc(a.custId ? name('customers', a.custId) : 'Gemeinsamer Bestand')}</dd></div>${t ? `<div><dt>Gerade bei</dt><dd><a href="#lieferung-${esc(t.custId)}_${C.day(t.outAt)}">${esc(name('customers', t.custId))}</a></dd></div><div><dt>Zurück bis</dt><dd>${date(t.due)}</dd></div>` : ''}<div><dt>Umläufe</dt><dd>${a.trips.filter((x) => x.outAt).length}</dd></div>${a.alias.length ? `<div><dt>Weitere Codes</dt><dd>${esc(a.alias.join(', '))}</dd></div>` : ''}</dl>
       <div class="acts">${A.join('')}</div>
       ${damageList(a)}
-      <div class="two sec"><section><h2>Verlauf</h2><ul class="rows">${[...a.log].reverse().slice(0, 60).map((e) => `<li class="row"><span class="grow"><b>${esc(e.what)}</b>${e.reason ? `<span class="sub">${esc(e.reason)}</span>` : ''}<span class="sub">${when(e.at)}</span></span></li>`).join('')}</ul></section>
+      <div class="two sec"><section><h2>Verlauf</h2><ul class="rows">${[...a.log].reverse().slice(0, 60).map((e) => `<li class="row"><span class="grow"><b>${esc(e.what)}</b>${e.reason ? `<span class="sub">${esc(e.reason)}</span>` : ''}<span class="sub">${when(e.at)}${e.by ? `, ${esc(e.by)}` : ''}</span></span></li>`).join('')}</ul></section>
       <section><h2>Aufkleber</h2><div class="qr" data-qr="${esc(a.tokens[0])}"></div><div class="acts" style="margin-top:14px">${btn('asset-labels', 'Etikett als PDF', `data-ids="${esc(id)}"`)}${b('code', 'Aufkleber ersetzen')}${btn('form', 'Code verknüpfen', `data-form="alias" data-arg="${esc(id)}"`)}${t ? '' : btn('assign', 'Neu zuordnen', `data-ids="${esc(id)}"`)}</div></section></div>`;
   } } : { head: `<div class="head"><h1>Behälter</h1>${newBtn('assets', 'Behälter anlegen')}</div><div class="search"><input type="search" id="q" placeholder="Nummer oder Code" aria-label="Behälter suchen"><select id="s" aria-label="Status"><option value="">Jeder Status</option><option value="spaet">Überfällig</option><option value="aus">Nicht nutzbar</option>${pairs(C.STATES)}</select><select id="k" aria-label="Kunde"><option value="">Alle Kunden</option>${opts(activeCustomers())}</select></div>`,
     ready: () => { $('#s').value = { draussen: 'kunde' }[wantState] || wantState; wantState = ''; }, body: () => {
@@ -398,7 +441,8 @@ const simple = (id, fn, done) => guard(() => S.change('assets', id, fn), done);
 const withReason = (id, title, fn, done, text) => ask({ title, text, run: async (r) => { await S.change('assets', id, (a) => fn(a, r)); toast(done); } });
 
 const ACTS = {
-  close: closeForm, settings: () => openForm(driver() ? 'driver' : 'settings'), form: (d) => openForm(d.form, d.arg || undefined),
+  close: closeForm, settings: () => guard(openSettings), logout: () => guard(async () => { await host.logout(); location.reload(); }),
+  'user-drop': (d) => { const u = users.find((x) => x.id === d.id); if (u) confirmBox({ title: `${u.name} löschen?`, text: 'Der Zugang wird gelöscht. Bisherige Buchungen bleiben mit Namen im Verlauf stehen.', label: 'Löschen', run: async () => { await host.dropUser(u.id); await openSettings(); toast('Zugang gelöscht.'); } }); }, form: (d) => openForm(d.form, d.arg || undefined),
   view: (d) => { role.asDriver = d.to === 'fahrer'; keep('ansicht', role.asDriver ? 'fahrer' : ''); closeForm(); const to = role.asDriver ? 'fahrer' : 'uebersicht'; if (location.hash === '#' + to) route(); else location.hash = to; },
   tour: (d) => { tour = d.tour; keep('tour', tour); refresh(); },
   go: (d) => { location.hash = d.to; },
@@ -425,7 +469,7 @@ const ACTS = {
   'sample-load': () => guard(async () => { if (D.assets.some((a) => !a.id.startsWith('bsp-'))) throw new C.RuleError('VORHANDEN', 'Beispieldaten lassen sich nur laden, solange noch keine eigenen Behälter angelegt sind.'); toast('Beispieldaten werden geladen …'); if (form) closeForm(); const r = await S.loadSample(sampleData()); if (r.errors.length) throw r.errors[0]; toast('Beispieldaten sind geladen.'); }),
   'sample-clear': () => confirmBox({ title: 'Beispieldaten entfernen?', text: 'Alle mitgelieferten Kunden und Behälter werden gelöscht, samt ihrer Lieferungen. Selbst angelegte Einträge bleiben.', label: 'Entfernen', run: async () => { const r = await S.clearSample(); if (r.errors.length) throw r.errors[0]; toast('Beispieldaten entfernt.'); } }),
 };
-const DRIVER_ACTS = ['close', 'settings', 'view', 'tour', 'camera', 'pick', 'undo-scan', 'return-other', 'damage', 'shot-del', 'picture'];
+const DRIVER_ACTS = ['close', 'logout', 'form', 'settings', 'view', 'tour', 'camera', 'pick', 'undo-scan', 'return-other', 'damage', 'shot-del', 'picture'];
 document.addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (!el || (driver() && !DRIVER_ACTS.includes(el.dataset.act))) return; if (el.tagName === 'A') e.preventDefault(); ACTS[el.dataset.act]?.(el.dataset, el); });
 document.addEventListener('input', (e) => { if (['q', 's', 'k'].includes(e.target.id)) refresh(); });
 document.addEventListener('change', (e) => { if (['shot', 'shots'].includes(e.target.id)) { addShots([...e.target.files]); e.target.value = ''; } if (e.target.id === 'photo') { photo(e.target.files[0]); e.target.value = ''; } });
@@ -465,16 +509,18 @@ function onData() {
     if (mode !== S.status.mode) { mode = S.status.mode; route(); } else refresh();
   });
 }
-addEventListener('hashchange', route);
+addEventListener('hashchange', () => { if (!document.body.classList.contains('gate')) route(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); else refresh(); });
 
 let pending = null;
-function boot(state = {}) {
+async function boot(state = {}) {
+  try { await findHost(); } catch (e) { $('#main').innerHTML = `<p class="wait">${esc(e.message)}</p>`; return; }
+  if (host?.server) { document.body.classList.add('server'); if (!host.user || host.user.fresh) return gate(); }
   if (state.scan) Object.assign(scan, { mode: state.scan.mode ?? null, cust: state.scan.cust || '', since: Date.now() });
   pending = state.form || null;
   route(); findRole(); S.start(onData, sampleData).catch((e) => { S.status.message = message(e); onData(); });
-  window.claude?.use?.('assets').then((a) => { pictures = a; });
-  window.claude?.use?.('downloads').then((d) => { downloads = d; });
+  host?.use('assets').then((a) => { pictures = a; });
+  host?.use('downloads').then((d) => { downloads = d; });
 }
-window.claude?.hot?.snapshot?.(() => ({ scan: { mode: scan.mode, cust: scan.cust }, form: form && !['reason', 'confirm', 'picture'].includes(form.key) ? { key: form.key, arg: form.arg, values: [...new FormData($('#dlg form'))] } : null }));
+window.claude?.hot?.snapshot?.(() => ({ scan: { mode: scan.mode, cust: scan.cust }, form: form && !['reason', 'confirm', 'picture', 'password', 'user'].includes(form.key) ? { key: form.key, arg: form.arg, values: [...new FormData($('#dlg form'))] } : null }));
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data ?? {});

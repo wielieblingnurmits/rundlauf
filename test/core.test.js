@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as C from '../core.js';
-import { sampleData } from '../sample.js';
+import * as C from '../public/core.js';
+import { sampleData } from '../public/sample.js';
 
 const type = { id: 't', name: 'GN 1/1', returnDays: 5 };
 const customers = [{ id: 'a', name: 'Kita A' }, { id: 'a1', name: 'Kita A, Haus 2', parentId: 'a' }, { id: 'b', name: 'Heim B' }];

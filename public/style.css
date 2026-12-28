@@ -1,3 +1,5 @@
+@font-face{font-family:Nunito;font-weight:400 700;font-display:swap;src:url(fonts/nunito-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF}
+@font-face{font-family:Nunito;font-weight:400 700;font-display:swap;src:url(fonts/nunito.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02DC,U+2000-206F,U+20AC,U+2122}
 :root{color-scheme:light dark;--bg:light-dark(#f8f6f2,#1b1a21);--card:light-dark(#fff,#25232d);--ink:light-dark(#3d3852,#e9e5f1);--soft:light-dark(#746e86,#aaa4b9);--line:light-dark(#f2efea,#322f3c);--fill:light-dark(#f8f6f2,#2f2c39);--hover:light-dark(#f1eee8,#393545);
 --sun:#ffdf85;--blue:light-dark(#5a70cf,#a3b3fa);--red:light-dark(#b24a3b,#f7a99c);--redfill:light-dark(#fdeeeb,#432a2a);--ok:light-dark(#2f7557,#93dcb9);
 --c-frei:#8fd3b4;--c-draussen:#9fb2f7;--c-aus:#d3cddd;--shadow:light-dark(0 12px 40px #3d38520a,0 12px 40px #0000001f)}
@@ -91,7 +93,7 @@ section>.head{margin-bottom:10px}.acts{display:flex;flex-wrap:wrap;gap:8px}
 .res.ok{background:#e4f6ec;color:#225f45}.res.bad{background:#fff;color:#a63a2a;box-shadow:inset 0 0 0 2px #e59a8d}.res span{display:block;font-weight:400;font-size:16px}.res button{margin-top:12px;background:#fff;color:#3d3852}
 /* Formulare fahren von der Seite herein */
 dialog{width:min(580px,100vw);height:100vh;height:100dvh;max-width:none;max-height:none;margin:0 0 0 auto;padding:0;border:0;border-radius:32px 0 0 32px;background:var(--card);color:var(--ink);overflow:auto}
-dialog.small{height:fit-content;width:min(460px,calc(100vw - 32px));margin:auto;border-radius:32px}
+dialog.small{height:fit-content;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);width:min(460px,calc(100vw - 32px));margin:auto;border-radius:32px}
 dialog[open]{animation:in .3s cubic-bezier(.2,.8,.2,1)}@keyframes in{from{translate:24px 0;opacity:0}}
 dialog::backdrop{background:#3d385247;backdrop-filter:blur(3px)}
 dialog form{padding:30px;min-height:100%;display:flex;flex-direction:column}dialog h2{margin-bottom:22px;font-size:25px;}
@@ -104,6 +106,9 @@ dialog form{padding:30px;min-height:100%;display:flex;flex-direction:column}dial
 .full{display:block;width:100%;max-height:70vh;object-fit:contain;border-radius:20px;background:var(--fill)}
 .warn{padding:14px 20px;border-radius:20px;background:var(--redfill);color:var(--red);font-weight:600;margin-bottom:16px}
 .res button{margin-right:8px}
+/* Anmeldung */
+.server claude-share{display:none}.users{margin-bottom:12px}.users li{padding:0}.users .row{width:100%;min-height:66px;padding:10px 16px;border-radius:0;background:none;text-align:left}ul.users{padding:0;overflow:hidden;border-radius:22px;background:var(--fill)}
+body.gate{display:block;padding:0}.gate .top,.gate #notice{display:none}.gate main{display:grid;place-items:center;min-height:100dvh;padding:24px 16px}#gate{width:min(420px,100%);display:grid;gap:16px;padding:32px 28px;border-radius:32px;background:var(--card)}#gate h1{font-size:28px}#gate .sub{margin-top:-8px}#gate button{min-height:52px}
 /* Fahreransicht: eine Spalte, große Flächen, keine Navigation */
 body.driver{display:flex;flex-direction:column}.driver main{flex:1 0 auto}.driver #notice.quiet{order:9;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
 .driver .wrap{max-width:720px}.driver #notice{width:100%;max-width:720px;margin-inline:auto}.driver .top{position:static;height:auto;width:100%;max-width:720px;margin:0 auto;flex-direction:row;align-items:center;justify-content:space-between;padding:18px clamp(16px,3vw,40px) 0;background:none}.driver .brand{padding:0}.driver nav,.driver claude-share{display:none}.driver .tools .icon{background:var(--card)}

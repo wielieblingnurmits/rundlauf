@@ -1,7 +1,9 @@
 // Etiketten als PDF auf A4-Bögen, QR-Codes als Vektorgrafik.
-const CDN = 'https://cdn.jsdelivr.net/npm/';
+import { host } from './host.js';
+// Auf dem eigenen Server liegen die Bausteine daneben, damit keine fremden Dienste nötig sind.
+const source = (path) => (host?.server ? 'lib/' + path.split('/').pop() : 'https://cdn.jsdelivr.net/npm/' + path);
 const loaded = {};
-export const lib = (path) => (loaded[path] ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = CDN + path; s.onload = ok; s.onerror = () => { delete loaded[path]; no(new Error('Ein Baustein konnte nicht geladen werden. Bitte die Verbindung prüfen.')); }; document.head.append(s); }));
+export const lib = (path) => (loaded[path] ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = source(path); s.onload = ok; s.onerror = () => { delete loaded[path]; no(new Error('Ein Baustein konnte nicht geladen werden. Bitte die Verbindung prüfen.')); }; document.head.append(s); }));
 const matrix = async (text) => { await lib('qrcode-generator@1.4.4/qrcode.js'); const q = window.qrcode(0, 'M'); q.addData(text.toUpperCase(), 'Alphanumeric'); q.make(); return q; };
 export async function qrSvg(text) {
   const q = await matrix(text), n = q.getModuleCount(); let d = '';
