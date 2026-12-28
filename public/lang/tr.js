@@ -288,7 +288,6 @@ export default {
   "wird zurückgenommen und ist wieder im Lager": "geri alınır ve yeniden depoya girer",
   "du wählst, wer ihn bekommt": "kime gideceğini sen seçersin",
   "Mit einem Kunden anfangen": "Bir müşteriyle başla",
-  "Oder direkt scannen": "Veya doğrudan tara",
   "Gehört zu: {0}": "Ait olduğu yer: {0}",
   "Gerade bei: {0}": "Şu anda: {0}",
   "Behälter öffnen": "Kabı aç",
@@ -423,4 +422,6 @@ export default {
   "Dieses Bildformat geht nicht.": "Bu resim biçimi desteklenmiyor.",
   "Dieses Foto gibt es nicht mehr.": "Bu fotoğraf artık yok.",
   "Das gibt es hier nicht.": "Bu burada yok.",
+  "Oder Nummer antippen": "Veya bir numaraya dokun",
+  "und {0} weitere": "ve {0} kap daha",
 };

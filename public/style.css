@@ -89,8 +89,8 @@ section>.head{margin-bottom:10px}.acts{display:flex;flex-wrap:wrap;gap:8px}
 .box{background:var(--sun);color:#3d3852;border-radius:30px;padding:clamp(20px,2.6vw,32px);color-scheme:light}
 .box h2{font-size:24px;margin-bottom:18px}.box form{display:flex;gap:8px}.box form input{flex:1;font-size:18px;min-height:60px;background:#fff;color:#3d3852;border-radius:20px}.box form button{min-height:60px;border-radius:20px;background:#5a5472;color:#fff}
 .box .acts{margin-top:10px}.box .acts>*{background:#ffffff8c;color:#3d3852}.box .acts>*:hover{background:#fff}.box video{width:100%;border-radius:22px;margin-top:14px;background:#3d3852;max-height:46vh;object-fit:cover;display:block}
-/* Kamera an: Bild zuerst, dann das Ergebnis, die Eingabe von Hand darunter */
-.box.live{display:flex;flex-direction:column}.box.live h2{margin-bottom:0}.box.live video{order:1;aspect-ratio:4/3}.box.live .chk{order:2}.box.live #res{order:3}.box.live form{order:4;margin-top:16px}.box.live .acts{order:5}
+/* Kamera an: Bild zuerst, direkt darunter die Eingabe von Hand, dann das Ergebnis */
+.box.live{display:flex;flex-direction:column}.box.live h2{margin-bottom:0}.box.live video{order:1;aspect-ratio:16/10}.box.live form{order:2;margin-top:14px}.box.live #hits{order:3}.box.live #res{order:4}.box.live .chk{order:5}.box.live .acts{order:6}#hits .sub{color:inherit}#hits .chips button{background:#fff;color:#3d3852}
 .box label.chk{display:flex;align-items:center;gap:10px;margin-top:18px;font-weight:500}
 .res{margin-top:18px;padding:16px 18px;border-radius:20px;font-weight:700;font-size:17px;background:#fff;color:#3d3852}
 .res.ok{background:#e4f6ec;color:#225f45}.res.bad{background:#fff;color:#a63a2a;box-shadow:inset 0 0 0 2px #e59a8d}.res span{display:block;font-weight:400;font-size:16px}.res button{margin-top:12px;background:#fff;color:#3d3852}
@@ -142,3 +142,4 @@ body.driver{display:flex;flex-direction:column}.driver main{flex:1 0 auto}.drive
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 [dir=rtl] select{background-position:left 15px center}[dir=rtl] .shots span button{right:auto;left:0;border-radius:0 0 14px 0}[dir=rtl] .row>.grow+.pill{white-space:nowrap}
+#dlg-title:focus{outline:none}

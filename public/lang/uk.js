@@ -288,7 +288,6 @@ export default {
   "wird zurückgenommen und ist wieder im Lager": "приймається назад і знову на складі",
   "du wählst, wer ihn bekommt": "ти обираєш, хто його отримає",
   "Mit einem Kunden anfangen": "Почати з клієнта",
-  "Oder direkt scannen": "Або сканувати одразу",
   "Gehört zu: {0}": "Належить до: {0}",
   "Gerade bei: {0}": "Зараз у: {0}",
   "Behälter öffnen": "Відкрити контейнер",
@@ -423,4 +422,6 @@ export default {
   "Dieses Bildformat geht nicht.": "Цей формат зображення не підтримується.",
   "Dieses Foto gibt es nicht mehr.": "Цього фото більше немає.",
   "Das gibt es hier nicht.": "Тут цього немає.",
+  "Oder Nummer antippen": "Або торкнися номера",
+  "und {0} weitere": "і ще {0}",
 };

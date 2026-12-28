@@ -288,7 +288,6 @@ export default {
   "wird zurückgenommen und ist wieder im Lager": "is taken back and in stock again",
   "du wählst, wer ihn bekommt": "you choose who gets it",
   "Mit einem Kunden anfangen": "Start with a customer",
-  "Oder direkt scannen": "Or scan right away",
   "Gehört zu: {0}": "Belongs to: {0}",
   "Gerade bei: {0}": "Currently at: {0}",
   "Behälter öffnen": "Open container",
@@ -423,4 +422,6 @@ export default {
   "Dieses Bildformat geht nicht.": "This image format is not supported.",
   "Dieses Foto gibt es nicht mehr.": "This photo no longer exists.",
   "Das gibt es hier nicht.": "This does not exist here.",
+  "Oder Nummer antippen": "Or tap a number",
+  "und {0} weitere": "and {0} more",
 };

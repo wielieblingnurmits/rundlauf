@@ -288,7 +288,6 @@ export default {
   "wird zurückgenommen und ist wieder im Lager": "este preluat înapoi și revine în depozit",
   "du wählst, wer ihn bekommt": "alegi cine îl primește",
   "Mit einem Kunden anfangen": "Începe cu un client",
-  "Oder direkt scannen": "Sau scanează direct",
   "Gehört zu: {0}": "Aparține de: {0}",
   "Gerade bei: {0}": "Acum la: {0}",
   "Behälter öffnen": "Deschide recipientul",
@@ -423,4 +422,6 @@ export default {
   "Dieses Bildformat geht nicht.": "Acest format de imagine nu este acceptat.",
   "Dieses Foto gibt es nicht mehr.": "Această fotografie nu mai există.",
   "Das gibt es hier nicht.": "Aceasta nu există aici.",
+  "Oder Nummer antippen": "Sau atinge un număr",
+  "und {0} weitere": "și încă {0}",
 };
