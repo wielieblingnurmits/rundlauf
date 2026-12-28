@@ -45,7 +45,7 @@ Der Zweig `gh-pages` enthält dafür den Inhalt von `public` und wird über GitH
 - `public/lib`, `public/fonts`: jsQR, qrcode-generator, jsPDF und Nunito, unverändert übernommen
 - `server/worker.js`: Anmeldung, Zugänge, Daten, Fotos
 
-- `public/i18n.js`, `public/lang/`: Sprachen (Deutsch, Englisch, Türkisch, Arabisch). Der deutsche Text ist der Schlüssel; `npm test` meldet fehlende Übersetzungen
+- `public/i18n.js`, `public/lang/`: Sprachen (Deutsch, Englisch, Türkisch, Polnisch, Rumänisch, Ukrainisch, Arabisch). Der deutsche Text ist der Schlüssel; `npm test` meldet fehlende Übersetzungen
 - `public/device.js`, `sw.js`, `manifest.webmanifest`: Testversion als App, ohne Server
 
 Tests: `npm test`. Oberfläche ohne Server ansehen: `python3 -m http.server` in `public` starten.
