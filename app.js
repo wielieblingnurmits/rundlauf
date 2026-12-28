@@ -94,6 +94,8 @@ function openForm(key, arg, restore) {
   if (restore) for (const [k, v] of restore) { const e = d.querySelector(`[name="${CSS.escape(k)}"]`); if (e) e.type === 'checkbox' ? (e.checked = true) : (e.value = v); }
   d.className = ['reason', 'confirm', 'alias', 'type', 'assign', 'damage', 'driver', 'password', 'user'].includes(key) ? 'small' : '';
   if (!d.open) d.showModal();
+  // Am Handy würde ein angewähltes Feld sofort die Tastatur oder die Auswahlliste öffnen.
+  if (touch || ['settings', 'driver'].includes(key)) { $('#dlg-title').tabIndex = -1; $('#dlg-title').focus({ preventScroll: true }); }
 }
 const closeForm = () => { form = null; $('#dlg').close(); };
 $('#dlg').addEventListener('close', () => { form = null; autoCamera(); });
@@ -313,7 +315,7 @@ function scanPage(mode, custId) {
   const tab = (m, h, l) => `<a href="#${h}-${esc(custId)}"${m === mode ? ' aria-current="page"' : ''}>${l}</a>`;
   const top = driver() ? `<a class="back" href="#fahrer">${T('Zurück zur Tour')}</a><h1 style="margin:6px 0 ${c.address ? 2 : 20}px">${esc(c.name)}</h1>${c.address ? `<p class="sub" style="margin-bottom:20px">${esc(c.address)}</p>` : ''}${c.notes ? `<p class="hint"><bdi>${esc(c.notes)}</bdi></p>` : ''}` : '';
   return { head: `${top || `<div class="head"><h1>${mode ? `<a href="#kunde-${esc(custId)}">${esc(c.name)}</a>` : T('Scannen')}</h1>${mode ? `<div class="seg">${tab('aus', 'ausgeben', T('Ausgeben'))}${tab('ein', 'zuruecknehmen', T('Zurücknehmen'))}</div>` : ''}</div>`}
-    <div class="scan"><section class="box"><h2 id="scan-hint">${{ aus: T('Behälter ausgeben'), ein: driver() ? T('Behälter abholen') : T('Behälter zurücknehmen'), laden: T('Behälter laden') }[mode] || T('Behälter scannen')}</h2><form id="scan-form"><input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" placeholder="${T('Nummer eintippen')}" aria-label="${T('Code oder Nummer')}"><button>${T('Buchen')}</button></form><div class="acts">${btn('camera', T('Kamera'))}<label class="btn light">${T('Foto aufnehmen')}<input type="file" id="photo" accept="image/*" capture="environment" hidden></label></div>
+    <div class="scan"><section class="box"><h2 id="scan-hint">${{ aus: T('Behälter ausgeben'), ein: driver() ? T('Behälter abholen') : T('Behälter zurücknehmen'), laden: T('Behälter laden') }[mode] || T('Behälter scannen')}</h2><form id="scan-form"><input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" placeholder="${T('Nummer eintippen')}" aria-label="${T('Code oder Nummer')}"><button>${T('Buchen')}</button></form><div id="hits"></div><div class="acts">${btn('camera', T('Kamera'))}<label class="btn light">${T('Foto aufnehmen')}<input type="file" id="photo" accept="image/*" capture="environment" hidden></label></div>
       ${['aus', 'laden'].includes(mode) ? '' : `<label class="chk"><input type="checkbox" id="dmg">${T('Behälter ist beschädigt')}</label>`}
       <video id="video" playsinline muted hidden></video><div id="res" aria-live="assertive"></div></section><section id="body"></section></div>`,
     ready: () => { drawScan(); focusCode(); autoCamera(); }, body: scanSide };
@@ -343,6 +345,18 @@ function drawScan() {
 }
 const fits = (a, custId) => !a.custId || C.rootId(D.customers, a.custId) === C.rootId(D.customers, custId);
 const picks = (l) => `<div class="chips">${byNo(l).map((a) => `<button data-act="pick" data-code="${esc(a.no)}"${C.isOverdue(a) ? ' class="late"' : ''}>${esc(a.no)}</button>`).join('')}</div>`;
+const some = (l, n = 16) => picks(byNo(l).slice(0, n)) + (l.length > n ? `<p class="sub" style="margin-top:8px">${T`und ${l.length - n} weitere`}</p>` : '');
+// Beim Eintippen passende Nummern anbieten, falls das Etikett nicht mehr lesbar ist
+function drawHits() {
+  const box = $('#hits'); if (!box) return;
+  const q = C.norm($('#code').value), c = scan.cust;
+  const l = !q ? [] : ({ aus: () => D.assets.filter((a) => a.state === 'frei' && fits(a, c)), laden: () => { const d = loadOf(c); return d ? C.toLoad(d) : []; }, ein: () => (driver() ? returns(c).flatMap((d) => d.open) : openOf(c)) }[scan.mode] || (() => D.assets.filter((a) => ['frei', 'kunde'].includes(a.state))))().filter((a) => [a.no, ...a.alias].some((x) => C.norm(x).includes(q)));
+  box.innerHTML = l.length ? some(l, 8) : '';
+}
+function numberPanel() {
+  const at = (state) => D.assets.filter((a) => a.state === state), part = (l, title, sub) => (l.length ? `<h3 style="margin-top:18px">${title}</h3><p class="sub">${sub}</p>${some(l)}` : '');
+  return `<div class="panel"><h2>${T('Oder Nummer antippen')}</h2>${part(at('kunde'), T('Beim Kunden'), T('wird zurückgenommen und ist wieder im Lager'))}${part(at('frei'), T('Im Lager'), T('du wählst, wer ihn bekommt'))}</div>`;
+}
 function issuePanel(id) {
   const today = C.day(), d = C.deliveries(D.assets).find((x) => x.custId === id && x.date === today);
   const free = byNo(D.assets.filter((a) => a.state === 'frei' && fits(a, id))).sort((a, b) => !a.custId - !b.custId);
@@ -368,8 +382,7 @@ function scanSide() {
   if (scan.mode === 'ein') return returnPanel(scan.cust) + done;
   if (scan.asset) { const l = activeCustomers().sort((a, b) => (b.id === scan.asset.custId) - (a.id === scan.asset.custId)); return `<div class="panel"><h2>${T`Wer bekommt ${esc(scan.asset.no)}?`}</h2><ul class="rows">${l.map((c) => `<li><button class="row pickc" data-act="give" data-id="${esc(c.id)}">${custAvatar(c.id)}<span class="grow"><b>${esc(c.name)}</b>${c.id === scan.asset.custId ? `<span class="sub">${T('Behälter gehört fest dazu')}</span>` : ''}</span></button></li>`).join('')}</ul></div>`; }
   if (scan.last) return returnPanel(scan.last) + done;
-  const help = [['draussen', T('Beim Kunden'), T('wird zurückgenommen und ist wieder im Lager')], ['frei', T('Im Lager'), T('du wählst, wer ihn bekommt')]];
-  return `<div class="panel"><h2>${T('Mit einem Kunden anfangen')}</h2><div class="acts" style="margin-top:14px"><a class="btn main" href="#waehlen-ausgeben">${T('Ausgeben')}</a><a class="btn" href="#waehlen-zuruecknehmen">${T('Zurücknehmen')}</a></div></div>${done || `<div class="panel"><h2>${T('Oder direkt scannen')}</h2><ul class="rows">${help.map(([g, a, b]) => `<li class="row"><span class="ava" style="--a:color-mix(in srgb,var(--c-${g}) 45%,#fff)">${svg(ICON.behaelter)}</span><span class="grow"><b>${a}</b><span class="sub">${b}</span></span></li>`).join('')}</ul></div>`}`;
+  return `<div class="panel"><h2>${T('Mit einem Kunden anfangen')}</h2><div class="acts" style="margin-top:14px"><a class="btn main" href="#waehlen-ausgeben">${T('Ausgeben')}</a><a class="btn" href="#waehlen-zuruecknehmen">${T('Zurücknehmen')}</a></div></div>${D.assets.length ? numberPanel() : ''}${done}`;
 }
 // Bei jedem Scan sofort sichtbar: wem der Behälter gehört und wo er zuletzt war.
 const about = (a) => { const t = C.openTrip(a); return `<span>${T`Gehört zu: ${esc(a.custId ? name('customers', a.custId) : T('Gemeinsamer Bestand'))}`}</span>${t ? `<span>${T`Gerade bei: ${esc(name('customers', t.custId))}`}</span>` : ''}${driver() ? '' : `<span><a href="#behaelter-${esc(a.id)}">${T('Behälter öffnen')}</a></span>`}`; };
@@ -385,7 +398,7 @@ const queueScan = (fn) => (busyScan = busyScan.then(async () => {
 }));
 const onScan = (raw) => { const code = C.norm(raw); if (code && !$('#dlg').open) return queueScan((ctx) => handleScan(code, ctx)); };
 async function handleScan(code, ctx) {
-  const asset = C.findAsset(D.assets, code);
+  const asset = C.findAsset(D.assets, code) || (/^\d{1,6}$/.test(code) && C.findAsset(D.assets, 'B-' + code.replace(/^0+(?=\d)/, '').padStart(4, '0'))); // „22“ meint B-0022
   if (!asset) throw new C.RuleError('UNBEKANNT', T('Dieser Code ist nicht bekannt. Es wurde nichts gebucht.'));
   ctx.asset = asset;
   if (scan.mode === 'laden') return loadScan(asset);
@@ -467,7 +480,7 @@ const ACTS = {
   filter: (d) => { wantState = d.state; if (location.hash === '#behaelter') route(); else location.hash = 'behaelter'; },
   drop: () => { scan.asset = null; scan.res = null; drawScan(); refresh(); focusCode(); },
   'undo-scan': (d) => { const x = scan.done.find((y) => y.n === Number(d.n)); if (x && !x.undone) queueScan(async (ctx) => { ctx.asset = S.by('assets', x.id); const a = await S.change('assets', x.id, (y) => C.undo(y, x.before, x.after)); x.undone = true; scan.asset = null; scan.res = { ok: true, title: a.no, text: T`Rückgängig gemacht. Jetzt wieder: ${T(C.STATES[a.state])}.` }; }); },
-  pick: (d) => onScan(d.code), camera,
+  pick: (d) => { $('#code').value = ''; drawHits(); onScan(d.code); }, camera,
   foreign: () => { const f = scan.retry; if (f) ask({ title: T`${f.asset.no} trotzdem ausgeben`, text: T`Er geht an ${name('customers', f.cust)}. Die feste Zuordnung bleibt bestehen.`, label: T('Ausgeben'), run: (reason) => queueScan((ctx) => { ctx.asset = f.asset; return issue(f.asset, f.cust, ctx, reason); }) }); },
   'return-other': () => { const f = scan.retry; if (f) queueScan((ctx) => { ctx.asset = f.asset; return takeBack(f.asset, {}); }); },
   // Behälter war zuerst da, jetzt kommt der Kunde dazu. Weiter geht es bei diesem Kunden.
@@ -489,9 +502,9 @@ const ACTS = {
 };
 const DRIVER_ACTS = ['close', 'logout', 'form', 'settings', 'view', 'tour', 'camera', 'pick', 'undo-scan', 'return-other', 'damage', 'shot-del', 'picture'];
 document.addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (!el || (driver() && !DRIVER_ACTS.includes(el.dataset.act))) return; if (el.tagName === 'A') e.preventDefault(); ACTS[el.dataset.act]?.(el.dataset, el); });
-document.addEventListener('input', (e) => { if (['q', 's', 'k'].includes(e.target.id)) refresh(); });
+document.addEventListener('input', (e) => { if (e.target.id === 'code') drawHits(); if (['q', 's', 'k'].includes(e.target.id)) refresh(); });
 document.addEventListener('change', (e) => { if (e.target.id === 'lang') setLang(e.target.value); if (['shot', 'shots'].includes(e.target.id)) { addShots([...e.target.files]); e.target.value = ''; } if (e.target.id === 'photo') { photo(e.target.files[0]); e.target.value = ''; } });
-document.addEventListener('submit', (e) => { if (e.target.id !== 'scan-form') return; e.preventDefault(); const c = $('#code').value; $('#code').value = ''; if (touch) $('#code').blur(); else focusCode(); onScan(c); });
+document.addEventListener('submit', (e) => { if (e.target.id !== 'scan-form') return; e.preventDefault(); const c = $('#code').value; $('#code').value = ''; if (touch) $('#code').blur(); else focusCode(); drawHits(); onScan(c); });
 
 // ---- Navigation und Zeichnen
 const ICON = { uebersicht: '<path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z"/>', lieferungen: '<path d="M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4M17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4"/>', raus: '<path d="M12 15V4M7 9l5-5 5 5M5 14v6h14v-6"/>', rein: '<path d="M12 4v11M7 10l5 5 5-5M5 14v6h14v-6"/>', scannen: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16"/>', behaelter: '<path d="M5 9h14l-1.5 11h-11zM3 5h18v4H3z"/>', kunden: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 0 1 0 8M19 15c2 1 3 3 3 6"/>' };

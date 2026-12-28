@@ -288,7 +288,6 @@ export default {
   "wird zurückgenommen und ist wieder im Lager": "zostaje przyjęty i wraca do magazynu",
   "du wählst, wer ihn bekommt": "wybierasz, kto go dostanie",
   "Mit einem Kunden anfangen": "Zacznij od klienta",
-  "Oder direkt scannen": "Lub skanuj od razu",
   "Gehört zu: {0}": "Należy do: {0}",
   "Gerade bei: {0}": "Obecnie u: {0}",
   "Behälter öffnen": "Otwórz pojemnik",
@@ -423,4 +422,6 @@ export default {
   "Dieses Bildformat geht nicht.": "Ten format obrazu nie jest obsługiwany.",
   "Dieses Foto gibt es nicht mehr.": "To zdjęcie już nie istnieje.",
   "Das gibt es hier nicht.": "Tego tutaj nie ma.",
+  "Oder Nummer antippen": "Lub dotknij numeru",
+  "und {0} weitere": "i jeszcze {0}",
 };
