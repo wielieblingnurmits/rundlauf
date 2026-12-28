@@ -6,7 +6,10 @@ export let host = null; // { use(name) }, auf dem eigenen Server zusätzlich { s
 export async function findHost() {
   if (window.claude?.use) return (host = window.claude);
   const r = await fetch('/api/me', { cache: 'no-store' }).catch(() => null);
-  if (r?.status === 404 || (r?.ok && !r.headers.get('content-type')?.includes('json'))) return null; // Vorschau ohne Server
+  // Testversion ohne Server. Das wird gemerkt, damit sie auch ohne Internet startet.
+  const note = 'rundlauf-ohne-server', alone = r?.status === 404 || (r?.ok && !r.headers.get('content-type')?.includes('json'));
+  try { if (alone) localStorage.setItem(note, '1'); else if (r) localStorage.removeItem(note); else if (localStorage.getItem(note)) return null; } catch { /* nicht verfügbar */ }
+  if (alone) return null;
   if (!r?.ok) throw new Error('Der Server ist gerade nicht erreichbar. Bitte die Seite neu laden.');
   return (host = { server: true, ...(await r.json()), ...actions, use: async (n) => parts[n] || null, photo: (id) => '/api/photos/' + id });
 }

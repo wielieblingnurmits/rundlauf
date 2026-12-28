@@ -1,6 +1,7 @@
-// Daten: gemeinsame Datenbank der Seite oder, außerhalb von Claude, nur im Arbeitsspeicher.
+// Daten: gemeinsame Datenbank oder, ohne Server, nur auf diesem Gerät (Testversion).
 import { RuleError, modern } from './core.js';
 import { host } from './host.js';
+import * as device from './device.js';
 // meals und orders stammen aus früheren Fassungen und werden nicht mehr angezeigt oder angelegt.
 const NAMES = ['types', 'customers', 'meals', 'assets', 'orders', 'settings'];
 export const data = Object.fromEntries(NAMES.map((n) => [n, []]));
@@ -13,7 +14,7 @@ export const by = (list, id) => data[list].find((x) => x.id === id);
 export async function start(onChange, sample) {
   changed = onChange;
   db = host ? await host.use('db') : null;
-  if (!db) { status.mode = 'vorschau'; Object.assign(data, sample()); return changed(); }
+  if (!db) { const kept = await device.open(); Object.assign(data, kept || sample()); status.mode = 'vorschau'; if (!kept) await device.keep(data); return changed(); }
   const ready = new Set(), late = setTimeout(() => { status.message = 'Die Daten sind gerade nicht erreichbar. Es wird weiter versucht.'; changed(); }, 10000);
   for (const n of NAMES) {
     db.collection(n).onSnapshot((s) => {
@@ -37,9 +38,9 @@ const mustBeReady = () => { if (status.mode === 'laden') throw new RuleError('LA
 export async function save(n, id, doc) {
   mustBeReady();
   if (db) await again(() => db.doc(`${n}/${id}`).set(strip(doc)));
-  local(n, id, strip(doc)); changed();
+  local(n, id, strip(doc)); if (!db) await device.keep(data); changed();
 }
-export async function remove(n, id) { mustBeReady(); if (db) await again(() => db.doc(`${n}/${id}`).delete()); local(n, id, null); changed(); }
+export async function remove(n, id) { mustBeReady(); if (db) await again(() => db.doc(`${n}/${id}`).delete()); local(n, id, null); if (!db) await device.keep(data); changed(); }
 
 // Wer warten muss, prüft dabei die Regel schon am aktuellen Stand und bekommt eine Absage sofort.
 async function lock(path, probe) {
@@ -61,7 +62,7 @@ const queues = new Map();
 export function change(n, id, fn) {
   const key = n + '/' + id, run = async () => {
     mustBeReady();
-    if (!db) { const next = await fn(by(n, id)); local(n, id, strip(next)); changed(); return next; }
+    if (!db) { const next = await fn(by(n, id)); local(n, id, strip(next)); await device.keep(data); changed(); return next; }
     const ref = db.doc(key), read = async () => { const now = await fresh(ref); if (!now) throw new RuleError('WEG', 'Dieser Eintrag ist nicht mehr vorhanden.'); return up(n, now); };
     await lock(key, async () => { await fn({ ...(await read()), id }); });
     // Hat jemand anderes dazwischen geschrieben, wird frisch gelesen und die Regel neu geprüft.
