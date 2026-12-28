@@ -285,8 +285,6 @@ export default {
   "{0} rückgängig machen": "Undo {0}",
   "Wer bekommt {0}?": "Who gets {0}?",
   "Behälter gehört fest dazu": "Container is assigned here",
-  "wird zurückgenommen und ist wieder im Lager": "is taken back and in stock again",
-  "du wählst, wer ihn bekommt": "you choose who gets it",
   "Mit einem Kunden anfangen": "Start with a customer",
   "Gehört zu: {0}": "Belongs to: {0}",
   "Gerade bei: {0}": "Currently at: {0}",
@@ -422,6 +420,6 @@ export default {
   "Dieses Bildformat geht nicht.": "This image format is not supported.",
   "Dieses Foto gibt es nicht mehr.": "This photo no longer exists.",
   "Das gibt es hier nicht.": "This does not exist here.",
-  "Oder Nummer antippen": "Or tap a number",
   "und {0} weitere": "and {0} more",
+  "Oder scanne einfach einen Behälter. Rundlauf erkennt, ob er zurückkommt oder ausgegeben wird.": "Or just scan a container. Rundlauf knows whether it is coming back or being handed out.",
 };

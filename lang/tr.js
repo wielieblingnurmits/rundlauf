@@ -285,8 +285,6 @@ export default {
   "{0} rückgängig machen": "{0}: işlemi geri al",
   "Wer bekommt {0}?": "{0} kime gidiyor?",
   "Behälter gehört fest dazu": "Kap bu müşteriye ait",
-  "wird zurückgenommen und ist wieder im Lager": "geri alınır ve yeniden depoya girer",
-  "du wählst, wer ihn bekommt": "kime gideceğini sen seçersin",
   "Mit einem Kunden anfangen": "Bir müşteriyle başla",
   "Gehört zu: {0}": "Ait olduğu yer: {0}",
   "Gerade bei: {0}": "Şu anda: {0}",
@@ -422,6 +420,6 @@ export default {
   "Dieses Bildformat geht nicht.": "Bu resim biçimi desteklenmiyor.",
   "Dieses Foto gibt es nicht mehr.": "Bu fotoğraf artık yok.",
   "Das gibt es hier nicht.": "Bu burada yok.",
-  "Oder Nummer antippen": "Veya bir numaraya dokun",
   "und {0} weitere": "ve {0} kap daha",
+  "Oder scanne einfach einen Behälter. Rundlauf erkennt, ob er zurückkommt oder ausgegeben wird.": "Ya da doğrudan bir kap tara. Rundlauf, kabın geri mi geldiğini yoksa teslim mi edileceğini anlar.",
 };
