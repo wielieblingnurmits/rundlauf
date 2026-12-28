@@ -162,7 +162,7 @@ export function assign(a, custId, customerName, reason, now = Date.now()) {
   if (openTrip(a)) fail('OFFENER_UMLAUF', `${a.no} ist gerade im Umlauf und kann nicht neu zugeordnet werden.`);
   const n = copy(a);
   n.custId = custId || null;
-  n.log.push({ at: now, what: custId ? `Fest zugeordnet: ${customerName}` : 'In den gemeinsamen Bestand gelegt', reason: need(reason) });
+  n.log.push({ at: now, what: custId ? `Fest zugeordnet: ${customerName}` : 'Dem Lager zugeordnet', reason: need(reason) });
   return n;
 }
 export function replaceCode(a, reason, now = Date.now()) {
