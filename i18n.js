@@ -1,12 +1,12 @@
 // Sprachen. Der deutsche Text ist zugleich der Schlüssel; lang/<kürzel>.js enthält die Übersetzungen.
 // T`${n} von ${m} zurück` sucht den Schlüssel "{0} von {1} zurück".
-export const LANGS = { de: 'Deutsch', en: 'English', tr: 'Türkçe', ar: 'العربية' };
+export const LANGS = { de: 'Deutsch', en: 'English', tr: 'Türkçe', pl: 'Polski', ro: 'Română', uk: 'Українська', ar: 'العربية' };
 const stored = () => { try { return localStorage.getItem('sprache'); } catch { return null; } };
 const wish = [stored(), ...(globalThis.navigator?.languages || []).map((l) => l.slice(0, 2))].find((l) => LANGS[l]) || 'de';
 let words = null;
 if (wish !== 'de') try { words = (await import(`./lang/${wish}.js`)).default; } catch (e) { console.warn('Sprache nicht ladbar', e.message); }
 export const lang = words ? wish : 'de', rtl = lang === 'ar';
-export const locale = { de: 'de-DE', en: 'en-GB', tr: 'tr-TR', ar: 'ar-u-nu-latn-ca-gregory' }[lang];
+export const locale = { de: 'de-DE', en: 'en-GB', tr: 'tr-TR', pl: 'pl-PL', ro: 'ro-RO', uk: 'uk-UA', ar: 'ar-u-nu-latn-ca-gregory' }[lang];
 if (globalThis.document) { document.documentElement.lang = lang; document.documentElement.dir = rtl ? 'rtl' : 'ltr'; }
 export function setLang(l) { try { localStorage.setItem('sprache', l); } catch { /* nicht verfügbar */ } location.reload(); }
 
