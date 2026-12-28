@@ -21,6 +21,7 @@ export const PATTERNS = ['{0} ist gerade „{1}“. Das geht hier nicht.', '{0} 
 const match = PATTERNS.map((key) => [key, new RegExp('^' + key.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\d\}/g, '(.+)') + '$', 's')]);
 const INNER = ['Im Lager', 'Beim Kunden', 'Beschädigt', 'Verloren', 'Aussortiert', 'einem anderen Kunden', 'Name'];
 export function say(text) {
+  if (text === 'In den gemeinsamen Bestand gelegt') text = 'Dem Lager zugeordnet'; // frühere Bezeichnung in alten Einträgen
   if (!words || !text) return text;
   if (words[text]) return words[text];
   for (const [key, re] of match) { const m = re.exec(text); if (m) return T(key, ...m.slice(1).map((v) => (key.startsWith('Rückgängig') ? say(v) : INNER.includes(v) ? words[v] || v : v))); }
