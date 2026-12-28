@@ -1,0 +1,377 @@
+import * as C from './core.js';
+import * as S from './store.js';
+import { lib, qrSvg, assetSheet } from './labels.js';
+import { sampleData } from './sample.js';
+
+const D = S.data, $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const date = (ymd) => { const [y, m, d] = ymd.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' }); };
+const when = (t) => new Date(t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const name = (list, id, none = '–') => S.by(list, id)?.name || none;
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const byNo = (l) => [...l].sort((a, b) => (a.no || a.name).localeCompare(b.no || b.name, 'de', { numeric: true }));
+const opts = (list, sel, none) => (none === undefined ? '' : `<option value="">${esc(none)}</option>`) + list.map((x) => `<option value="${esc(x.id)}"${x.id === sel ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+const pairs = (o) => Object.entries(o).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+const activeCustomers = () => [...D.customers].filter((c) => c.active !== false).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+const chip = (a) => `<a href="#behaelter-${esc(a.id)}"${C.isOverdue(a) ? ' class="late"' : ''}>${esc(a.no)}</a>`;
+const chips = (l) => `<div class="chips">${byNo(l).map(chip).join('')}</div>`;
+let downloads = null;
+const GROUP = { frei: 'frei', kunde: 'draussen', gesperrt: 'aus', verloren: 'aus', aussortiert: 'aus' };
+const TINTS = ['#fdebd3', '#def2e7', '#e4e9fd', '#fde4df', '#eee5f8', '#dff1f6'];
+const svg = (p) => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const tint = (id) => TINTS[[...String(id)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % TINTS.length];
+const avatar = (id, n) => `<span class="ava" style="--a:${tint(id)}" aria-hidden="true">${esc(n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase())}</span>`;
+const custAvatar = (id) => avatar(id, name('customers', id));
+const boxIcon = (a) => `<span class="ava" style="--a:color-mix(in srgb,var(--c-${GROUP[a.state]}) 45%,#fff)">${svg(ICON.behaelter)}</span>`;
+const mini = (n, of, c) => `<span class="mini" style="--p:${of ? (n / of) * 100 : 0};--c:var(--c-${c})" aria-hidden="true">${n}</span>`;
+
+// ---- Hinweise
+let toastTimer;
+function toast(text) { const p = document.createElement('p'); p.textContent = text; $('#toast').replaceChildren(p); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').replaceChildren(), 5000); }
+const message = (e) => { if (e instanceof C.RuleError) return e.message; console.error(e); return ({ invalid_argument: 'Das konnte nicht gespeichert werden. Möglicherweise fehlt hier das Schreibrecht.', quota_exceeded: 'Der Speicherplatz ist voll. Es wurde nichts gespeichert.', revoked: 'Die Verbindung zu den Daten wurde beendet. Bitte die Seite neu laden.' })[e.code] || (e.code ? 'Gerade nicht erreichbar. Bitte noch einmal versuchen.' : e.message || 'Das hat nicht geklappt.'); };
+async function guard(fn, done) { try { const r = await fn(); if (done) toast(done); return r; } catch (e) { toast(message(e)); } }
+const summary = (r, one, many, verb) => toast(`${count(r.done, one, many)} ${verb}.` + (r.errors.length ? ` ${r.errors.length} nicht: ${message(r.errors[0])}` : ''));
+
+// ---- Dialoge
+let form = null; // { key, arg, submit }
+function openForm(key, arg, restore) {
+  const f = FORMS[key](arg);
+  if (!f) return;
+  form = { key, arg, submit: f.submit };
+  const d = $('#dlg');
+  d.innerHTML = `<form method="dialog" novalidate><h2 id="dlg-title">${esc(f.title)}</h2>${f.body}<p class="err" role="alert" hidden></p><div class="foot">${f.extra || ''}<button type="button" data-act="close">Abbrechen</button>${f.label ? `<button class="main" type="submit">${esc(f.label)}</button>` : ''}</div></form>`;
+  f.ready?.(d, restore);
+  if (restore) for (const [k, v] of restore) { const e = d.querySelector(`[name="${CSS.escape(k)}"]`); if (e) e.type === 'checkbox' ? (e.checked = true) : (e.value = v); }
+  d.className = ['reason', 'confirm', 'alias', 'type', 'assign', 'settings'].includes(key) ? 'small' : '';
+  if (!d.open) d.showModal();
+}
+const closeForm = () => { form = null; $('#dlg').close(); };
+$('#dlg').addEventListener('close', () => { form = null; });
+$('#dlg').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!form || form.busy) return;
+  const mine = form, err = $('.err', e.target), btns = $$('.foot button', e.target);
+  mine.busy = true; btns.forEach((b) => (b.disabled = true)); err.hidden = true;
+  try { await mine.submit(new FormData(e.target), e.submitter?.value); if (form === mine) closeForm(); }
+  catch (x) { err.textContent = message(x); err.hidden = false; err.scrollIntoView({ block: 'nearest' }); }
+  finally { mine.busy = false; btns.forEach((b) => (b.disabled = false)); }
+});
+const txt = (fd, k) => String(fd.get(k) || '').trim();
+const must = (fd, k, label) => { const v = txt(fd, k); if (!v) throw new C.RuleError('PFLICHT', `Bitte ausfüllen: ${label}.`); return v; };
+const whole = (fd, k, label, min = 0, max = 365) => { const v = txt(fd, k); if (!v) return null; const n = Number(v); if (!Number.isInteger(n) || n < min || n > max) throw new C.RuleError('PFLICHT', `${label}: bitte eine ganze Zahl von ${min} bis ${max}.`); return n; };
+const L = (label, control, cls = '') => `<label class="${cls}">${label}${control}</label>`;
+
+
+const FORMS = {
+  reason: ({ title, text = '', label = 'Bestätigen', run }) => run && ({ title, label, body: `${text ? `<p style="margin-bottom:16px">${esc(text)}</p>` : ''}${L('Grund', '<input name="reason" maxlength="300" autocomplete="off">')}`, submit: (fd) => run(must(fd, 'reason', 'Grund')) }),
+  confirm: ({ title, text, label, run }) => run && ({ title, label, body: `<p>${esc(text)}</p>`, submit: () => run() }),
+  customer: (id) => {
+    const c = S.by('customers', id) || {}, below = id ? C.family(D.customers, id) : [];
+    return { title: id ? 'Kunde bearbeiten' : 'Neuer Kunde', label: 'Speichern', body: `<div class="f">${L('Name', `<input name="name" value="${esc(c.name)}">`, 'w')}
+      ${L('Art', `<input name="kind" list="kinds" value="${esc(c.kind)}"><datalist id="kinds">${[...new Set(['Kita', 'Schule', 'Klinik', 'Pflege', 'Gastronomie', 'Unternehmen', 'Catering', 'Privat', 'Intern', ...D.customers.map((x) => x.kind).filter(Boolean)])].map((k) => `<option>${esc(k)}</option>`).join('')}</datalist>`)}
+      ${L('Tour', `<input name="tour" value="${esc(c.tour)}">`)}${L('Lieferadresse', `<input name="address" value="${esc(c.address)}">`, 'w')}${L('Ansprechperson', `<input name="contact" value="${esc(c.contact)}">`)}${L('Telefon', `<input name="phone" type="tel" value="${esc(c.phone)}">`)}
+      ${L('Gehört zu <small>(z. B. Träger)</small>', `<select name="parentId">${opts(activeCustomers().filter((x) => !below.includes(x.id)), c.parentId, 'Eigenständig')}</select>`)}${L('Rückgabe nach Tagen', `<input name="returnDays" inputmode="numeric" placeholder="Standard" value="${esc(c.returnDays)}">`)}
+      ${L('Hinweise', `<textarea name="notes">${esc(c.notes)}</textarea>`, 'w')}${id ? `<label class="w" style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="active"${c.active !== false ? ' checked' : ''} style="margin:0">Aktiver Kunde</label>` : ''}</div>`,
+      submit: async (fd) => {
+        const key = id || C.uid(), v = { ...c, no: c.no || C.nextNo(D.customers, 'K-', 3), name: must(fd, 'name', 'Name'), active: id ? fd.has('active') : true, returnDays: whole(fd, 'returnDays', 'Rückgabe nach Tagen') };
+        for (const k of ['kind', 'tour', 'address', 'contact', 'phone', 'parentId', 'notes']) v[k] = txt(fd, k);
+        await S.save('customers', key, v); location.hash = 'kunde-' + key; toast('Kunde gespeichert.');
+      } };
+  },
+  assets: (custId) => ({ title: 'Behälter anlegen', label: 'Anlegen', body: `<div class="f">${L('Behältertyp', `<select name="typeId">${opts(D.types, '', 'Neuen Typ eingeben')}</select>`)}${L('Neuer Typ', '<input name="newType" placeholder="z. B. GN 1/1, 65 mm">')}
+      ${L('Gehört fest zu', `<select name="custId">${opts(activeCustomers(), custId, 'Gemeinsamer Bestand')}</select>`)}${L('Anzahl', '<input name="count" inputmode="numeric" value="10">')}
+      ${L('Vorhandene Codes übernehmen <small>(optional, ein Code je Zeile; ersetzt die Anzahl)</small>', '<textarea name="codes"></textarea>', 'w')}</div>`,
+    submit: async (fd) => {
+      const codes = txt(fd, 'codes').split('\n').map(C.norm).filter(Boolean);
+      if (new Set(codes).size !== codes.length) throw new C.RuleError('DOPPELT', 'Ein Code steht mehrfach in der Liste.');
+      const taken = codes.find((c) => C.codeTaken(D.assets, c)); if (taken) throw new C.RuleError('DOPPELT', `Der Code ${taken} gehört schon zu einem Behälter.`);
+      const n = codes.length || whole(fd, 'count', 'Anzahl', 1, 200); if (!n || n > 200) throw new C.RuleError('PFLICHT', 'Bitte eine Anzahl von 1 bis 200 angeben.');
+      let typeId = txt(fd, 'typeId');
+      if (!typeId) { const nm = must(fd, 'newType', 'Behältertyp'); typeId = D.types.find((t) => t.name.toLowerCase() === nm.toLowerCase())?.id; if (!typeId) { typeId = C.uid(); await S.save('types', typeId, { name: nm, returnDays: null }); } }
+      const first = parseInt(C.nextNo(D.assets, 'B-').slice(2), 10), cust = txt(fd, 'custId') || null;
+      const r = await S.each(Array.from({ length: n }, (_, i) => i), (i) => S.save('assets', C.uid(), C.newAsset({ no: 'B-' + String(first + i).padStart(4, '0'), typeId, custId: cust, alias: codes[i] ? [codes[i]] : [] })));
+      summary(r, 'Behälter', 'Behälter', 'angelegt');
+    } }),
+  assign: (ids) => { const l = ids.map((i) => S.by('assets', i)).filter(Boolean); return { title: l.length === 1 ? `${l[0].no} zuordnen` : `${l.length} Behälter zuordnen`, label: 'Zuordnen', body: `<div class="f">${L('Gehört fest zu', `<select name="custId">${opts(activeCustomers(), l[0]?.custId, 'Gemeinsamer Bestand')}</select>`, 'w')}${L('Grund', '<input name="reason">', 'w')}</div>`,
+    submit: async (fd) => { const c = txt(fd, 'custId'), why = must(fd, 'reason', 'Grund'); const r = await S.each(l, (a) => S.change('assets', a.id, (x) => C.assign(x, c, name('customers', c), why))); if (!r.done) throw r.errors[0]; summary(r, 'Behälter', 'Behälter', 'zugeordnet'); } }; },
+  alias: (id) => ({ title: 'Weiteren Code verknüpfen', label: 'Verknüpfen', body: L('Code des Herstellers', '<input name="code" autocomplete="off">'), submit: async (fd) => { const c = C.norm(must(fd, 'code', 'Code')); if (C.codeTaken(D.assets, c)) throw new C.RuleError('DOPPELT', 'Dieser Code gehört schon zu einem Behälter.'); await S.change('assets', id, (a) => ({ ...a, alias: [...a.alias, c], log: [...a.log, { at: Date.now(), what: `Code verknüpft: ${c}` }] })); } }),
+  type: (id) => { const t = S.by('types', id) || {}; return { title: 'Behältertyp', label: 'Speichern', body: `<div class="f">${L('Name', `<input name="name" value="${esc(t.name)}">`)}${L('Rückgabe nach Tagen', `<input name="returnDays" inputmode="numeric" placeholder="Standard" value="${esc(t.returnDays)}">`)}</div>`, submit: async (fd) => { await S.save('types', id || C.uid(), { ...t, name: must(fd, 'name', 'Name'), returnDays: whole(fd, 'returnDays', 'Rückgabe nach Tagen') }); toast('Behältertyp gespeichert.'); } }; },
+  settings: () => { const demo = Object.values(D).flat().some((x) => x.id.startsWith('bsp-')); return { title: 'Einstellungen', label: 'Speichern', body: `<div class="f">${L('Rückgabe nach Tagen <small>(wenn nichts anderes festgelegt ist)</small>', `<input name="returnDays" inputmode="numeric" value="${esc(S.settings().returnDays)}">`, 'w')}<label class="w" style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="sound"${sound ? ' checked' : ''} style="margin:0">Ton und Vibration beim Scannen</label></div>
+      <h3 style="margin:22px 0 0">Behältertypen</h3><div class="chips">${D.types.map((t) => `<button type="button" data-act="form" data-form="type" data-arg="${esc(t.id)}">${esc(t.name)}</button>`).join('')}<button type="button" data-act="form" data-form="type">Neuer Typ</button></div>
+      <h3 style="margin:22px 0 8px">Beispieldaten</h3>${demo ? '<button type="button" class="danger" data-act="sample-clear">Beispieldaten entfernen</button>' : '<button type="button" data-act="sample-load">Beispieldaten laden</button>'}`,
+    submit: async (fd) => { const n = whole(fd, 'returnDays', 'Rückgabe nach Tagen'); if (n === null) throw new C.RuleError('PFLICHT', 'Bitte eine Zahl angeben.'); sound = fd.has('sound'); try { localStorage.setItem('ton', sound ? '1' : '0'); } catch { /* nicht verfügbar */ } if (n !== S.settings().returnDays) await S.save('settings', 'app', { returnDays: n }); } }; },
+};
+const ask = (o) => openForm('reason', o), confirmBox = (o) => openForm('confirm', o);
+
+// ---- Seiten: head bleibt beim Aktualisieren stehen (Suchfelder), body wird neu gezeichnet
+const delRow = (d, who = true) => { const late = d.open.filter((a) => C.isOverdue(a)).length, done = d.out - d.open.length;
+  return `<li><a class="row" href="#lieferung-${esc(d.id)}">${mini(done, d.out, 'frei')}<span class="grow"><b>${who ? esc(name('customers', d.custId)) : date(d.date)}</b><span class="sub">${who ? `${date(d.date)}, ` : ''}${d.back} von ${d.out} zurück${d.lost ? `, ${d.lost} verloren` : ''}</span></span>${late ? `<span class="pill late">${late} überfällig</span>` : d.open.length ? `<span class="pill draussen">${d.open.length} draußen</span>` : '<span class="pill frei">Vollständig</span>'}</a></li>`; };
+const empty = (t, p, b = '') => `<div class="empty"><h2>${t}</h2><p class="sub">${p}</p><div class="acts">${b}</div></div>`;
+const btn = (act, label, attrs = '', cls = '') => `<button class="${cls}" data-act="${act}" ${attrs}>${label}</button>`;
+const newBtn = (f, label, arg = '') => btn('form', label, `data-form="${f}" data-arg="${esc(arg)}"`, 'main');
+
+const PAGES = {
+  uebersicht: () => ({ body: () => {
+    const v = C.overview(D.assets), out = v.kunde, off = v.gesperrt + v.verloren + v.aussortiert;
+    if (!v.total) return `<section class="hero"><h1>Willkommen bei Rundlauf</h1><p class="say">Leg deine ersten Behälter und Kunden an. Oder sieh dir die Anwendung erst mit Beispieldaten an, die du jederzeit wieder entfernen kannst.</p><div class="acts" style="margin-top:22px">${newBtn('assets', 'Behälter anlegen')}${btn('sample-load', 'Mit Beispieldaten ansehen')}</div></section>`;
+    const parts = [['frei', v.frei, 'Im Lager'], ['draussen', out, 'Beim Kunden'], ['aus', off, 'Nicht nutzbar']];
+    let at = 0; const live = parts.filter((x) => x[1]);
+    const ring = live.map(([k, n]) => { const w = (n / v.total) * 100, gap = live.length > 1 ? 2.6 : 0, seg = `<circle cx="60" cy="60" r="50" fill="none" stroke="var(--c-${k})" stroke-width="12" stroke-linecap="${gap && w > 6 ? 'round' : 'butt'}" pathLength="100" stroke-dasharray="${Math.max(w - (w > 6 ? gap + 4.4 : gap), 1.4)} 100" stroke-dashoffset="${-(at + (w > 6 ? gap / 2 + 2.2 : gap / 2))}"/>`; at += w; return seg; }).join('');
+    const q = (attrs, l, c, i, sub = '') => `<button ${attrs} style="--q:${c}">${svg(i)}<span>${l}${sub && `<small>${sub}</small>`}</span></button>`;
+    const groups = Map.groupBy ? Map.groupBy(v.open, (a) => C.openTrip(a).custId) : v.open.reduce((m, a) => { const k = C.openTrip(a).custId; return m.set(k, [...(m.get(k) || []), a]); }, new Map());
+    const miss = [...groups].map(([id, l]) => ({ id, l, late: l.filter((a) => C.isOverdue(a)).length, due: l.map((a) => C.openTrip(a).due).sort()[0] })).sort((a, b) => (a.due < b.due ? -1 : 1));
+    const recent = C.deliveries(D.assets).slice(0, 6);
+    return `<section class="hero"><h1>${v.overdue.length ? `${v.overdue.length} Behälter ${v.overdue.length === 1 ? 'ist' : 'sind'} überfällig` : out ? 'Alle Behälter im Zeitplan' : 'Alle Behälter im Haus'}</h1><p class="say">${new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</p></section>
+      <div class="wrap"><div class="grid"><section class="card board"><div class="ring"><svg viewBox="0 0 120 120" role="img" aria-label="${parts.map((x) => `${x[2]}: ${x[1]}`).join(', ')}">${ring}</svg><div><b>${v.total}</b>Behälter</div></div>
+        <div class="flow">${parts.map(([k, n, l]) => `<a href="#behaelter" data-act="filter" data-state="${k}" style="--c:var(--c-${k})"><i></i><span>${l}${k === 'draussen' && v.overdue.length ? `<small>${v.overdue.length} überfällig</small>` : ''}</span><b>${n}</b></a>`).join('')}</div></section>
+        <section class="quick" aria-label="Schnellstart">${q('data-act="go" data-to="waehlen-ausgeben"', 'Ausgeben', '#ffe9ab', ICON.raus)}${q('data-act="go" data-to="waehlen-zuruecknehmen"', 'Zurücknehmen', '#dbe2fd', ICON.rein)}${q('data-act="form" data-form="assets"', 'Behälter anlegen', '#def2e7', ICON.behaelter)}${q('data-act="form" data-form="customer"', 'Neuer Kunde', '#ebe1f7', ICON.kunden)}</section></div>
+      <div class="two" style="margin-top:18px"><section><div class="head"><h2>Noch draußen</h2></div>${miss.length ? `<ul class="rows">${miss.map((m) => `<li class="miss"><div class="t"><a href="#kunde-${esc(m.id)}">${custAvatar(m.id)}<b>${esc(name('customers', m.id))}</b></a><span class="${m.late ? 'pill late' : 'sub'}">${m.late ? `${m.late} überfällig` : `bis ${date(m.due)}`}</span></div>${chips(m.l)}</li>`).join('')}</ul>` : '<p class="sub">Alle ausgelieferten Behälter sind zurück.</p>'}</section>
+      <section><div class="head"><h2>Letzte Lieferungen</h2></div>${recent.length ? `<ul class="rows">${recent.map((d) => delRow(d)).join('')}</ul>` : '<p class="sub">Noch nichts ausgegeben.</p>'}</section></div></div>`;
+  } }),
+
+  lieferungen: () => ({ head: `<div class="head"><h1>Lieferungen</h1><a class="btn main" href="#waehlen-ausgeben">Ausgeben</a></div><div class="search two-up"><input type="search" id="q" placeholder="Kunde oder Behälternummer" aria-label="Lieferungen suchen"><select id="s" aria-label="Status"><option value="">Alle</option><option value="offen">Noch nicht vollständig</option><option value="spaet">Überfällig</option><option value="fertig">Vollständig zurück</option></select></div>`, body: () => {
+    const q = val('#q').toLowerCase(), s = val('#s'), all = C.deliveries(D.assets);
+    const l = all.filter((d) => (!q || [name('customers', d.custId), ...d.items.map((x) => x.a.no)].join(' ').toLowerCase().includes(q)) && (!s || (s === 'offen' ? d.open.length : s === 'spaet' ? d.open.some((a) => C.isOverdue(a)) : !d.open.length)));
+    return l.length ? `<ul class="rows">${l.slice(0, 200).map((d) => delRow(d)).join('')}</ul>` : empty(all.length ? 'Nichts gefunden' : 'Noch keine Lieferungen', all.length ? 'Bitte anders suchen.' : 'Wähle einen Kunden und scanne die Behälter, die er bekommt. Daraus entsteht die Lieferung von selbst.');
+  } }),
+  lieferung: (id) => ({ body: () => {
+    const d = C.deliveries(D.assets).find((x) => x.id === id); if (!d) return gone();
+    return `<div class="head"><h1>${esc(name('customers', d.custId))}</h1><div class="acts">${d.open.length ? `<a class="btn main" href="#zuruecknehmen-${esc(d.custId)}">Zurücknehmen</a>` : '<span class="pill frei">Vollständig zurück</span>'}</div></div>
+      <p class="sub" style="margin:-12px 0 20px">Lieferung vom ${date(d.date)}${d.due ? `, zurück bis ${date(d.due)}` : ''}</p>
+      <div class="bar" role="img" aria-label="${d.back} von ${d.out} zurück"><i class="z" style="width:${(d.back / d.out) * 100}%"></i></div>
+      <dl class="facts" style="margin-top:20px"><div><dt>Ausgegeben</dt><dd class="big">${d.out}</dd></div><div><dt>Zurück</dt><dd class="big">${d.back}</dd></div><div><dt>Fehlen noch</dt><dd class="big">${d.open.length}</dd></div>${d.lost ? `<div><dt>Verloren</dt><dd class="big">${d.lost}</dd></div>` : ''}</dl>
+      ${d.open.length ? `<section class="sec"><h2>Fehlen noch</h2>${chips(d.open)}</section>` : ''}
+      ${d.back ? `<section class="sec"><h2>Schon zurück</h2>${chips(d.items.filter((x) => x.t.end === 'zurueck').map((x) => x.a))}</section>` : ''}`;
+  } }),
+
+  behaelter: (id) => id ? { body: () => {
+    const a = S.by('assets', id); if (!a) return gone();
+    const t = C.openTrip(a), d = `data-id="${esc(id)}"`, b = (k, l, c) => btn('asset', l, `${d} data-op="${k}"`, c);
+    const A = { frei: [btn('issue-one', 'Ausgeben', d, 'main'), b('damage', 'Als beschädigt melden'), b('retire', 'Aussortieren', 'danger')], kunde: [b('back', 'Zurücknehmen', 'main')], gesperrt: [b('repair', 'Wieder freigeben', 'main'), b('retire', 'Aussortieren', 'danger')], verloren: [b('recover', 'Wiedergefunden', 'main')], aussortiert: [] }[a.state];
+    if (t) A.push(b('backDamaged', 'Beschädigt zurück'), b('lose', 'Verlust bestätigen', 'danger'));
+    return `<div class="head"><h1>${esc(a.no)}</h1><span class="pill ${C.isOverdue(a) ? 'late' : GROUP[a.state]}">${C.isOverdue(a) ? 'Überfällig' : C.STATES[a.state]}</span></div>
+      <dl class="facts three"><div><dt>Typ</dt><dd>${esc(name('types', a.typeId))}</dd></div><div><dt>Gehört fest zu</dt><dd>${esc(a.custId ? name('customers', a.custId) : 'Gemeinsamer Bestand')}</dd></div>${t ? `<div><dt>Gerade bei</dt><dd><a href="#lieferung-${esc(t.custId)}_${C.day(t.outAt)}">${esc(name('customers', t.custId))}</a></dd></div><div><dt>Zurück bis</dt><dd>${date(t.due)}</dd></div>` : ''}<div><dt>Umläufe</dt><dd>${a.trips.filter((x) => x.outAt).length}</dd></div>${a.alias.length ? `<div><dt>Weitere Codes</dt><dd>${esc(a.alias.join(', '))}</dd></div>` : ''}</dl>
+      <div class="acts">${A.join('')}</div>
+      <div class="two sec"><section><h2>Verlauf</h2><ul class="rows">${[...a.log].reverse().slice(0, 60).map((e) => `<li class="row"><span class="grow"><b>${esc(e.what)}</b>${e.reason ? `<span class="sub">${esc(e.reason)}</span>` : ''}<span class="sub">${when(e.at)}</span></span></li>`).join('')}</ul></section>
+      <section><h2>Aufkleber</h2><div class="qr" data-qr="${esc(a.tokens[0])}"></div><div class="acts" style="margin-top:14px">${btn('asset-labels', 'Etikett als PDF', `data-ids="${esc(id)}"`)}${b('code', 'Aufkleber ersetzen')}${btn('form', 'Code verknüpfen', `data-form="alias" data-arg="${esc(id)}"`)}${t ? '' : btn('assign', 'Neu zuordnen', `data-ids="${esc(id)}"`)}</div></section></div>`;
+  } } : { head: `<div class="head"><h1>Behälter</h1>${newBtn('assets', 'Behälter anlegen')}</div><div class="search"><input type="search" id="q" placeholder="Nummer oder Code" aria-label="Behälter suchen"><select id="s" aria-label="Status"><option value="">Jeder Status</option><option value="spaet">Überfällig</option><option value="aus">Nicht nutzbar</option>${pairs(C.STATES)}</select><select id="k" aria-label="Kunde"><option value="">Alle Kunden</option>${opts(activeCustomers())}</select></div>`,
+    ready: () => { $('#s').value = { draussen: 'kunde' }[wantState] || wantState; wantState = ''; }, body: () => {
+      const l = assetFilter(), show = l.slice(0, 200);
+      if (!D.assets.length) return empty('Noch keine Behälter', 'Jeder Behälter bekommt eine Nummer und einen dauerhaften QR-Code.');
+      return `<div class="head"><p class="sub">${count(l.length, 'Behälter', 'Behälter')}${l.length > show.length ? ', die ersten 200 werden gezeigt' : ''}</p><div class="acts">${l.length ? btn('list-labels', 'Etiketten') + btn('list-assign', 'Alle zuordnen') + btn('list-csv', 'Liste exportieren') : ''}</div></div><ul class="rows">${show.map((a) => { const late = C.isOverdue(a), t = C.openTrip(a); return `<li><a class="row" href="#behaelter-${esc(a.id)}">${boxIcon(a)}<span class="grow"><b>${esc(a.no)}</b><span class="sub">${esc([name('types', a.typeId), t ? `bei ${name('customers', t.custId)}` : a.custId ? name('customers', a.custId) : 'Gemeinsamer Bestand'].join(', '))}</span></span><span class="pill ${late ? 'late' : GROUP[a.state]}">${late ? 'Überfällig' : C.STATES[a.state]}</span></a></li>`; }).join('')}</ul>`;
+    } },
+
+  kunden: () => ({ head: `<div class="head"><h1>Kunden</h1>${newBtn('customer', 'Neuer Kunde')}</div><div class="search"><input type="search" id="q" placeholder="Name, Art oder Tour" aria-label="Kunden suchen"></div>`, body: () => {
+    const q = val('#q').toLowerCase(), l = [...D.customers].filter((c) => !q || [c.no, c.name, c.kind, c.tour].join(' ').toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    return l.length ? `<ul class="rows">${l.map((c) => { const acc = C.account(D.assets, C.family(D.customers, c.id)), late = acc.open.filter((a) => C.isOverdue(a)).length; return `<li><a class="row" href="#kunde-${esc(c.id)}">${custAvatar(c.id)}<span class="grow"><b>${esc(c.name)}</b><span class="sub">${esc([c.kind, c.tour, c.parentId && `gehört zu ${name('customers', c.parentId)}`, c.active === false && 'inaktiv'].filter(Boolean).join(', '))}</span></span>${late ? `<span class="pill late">${late} überfällig</span>` : `<span class="pill">${acc.open.length} draußen</span>`}</a></li>`; }).join('')}</ul>` : empty(D.customers.length ? 'Nichts gefunden' : 'Noch keine Kunden', D.customers.length ? 'Bitte anders suchen.' : 'Lege den ersten Empfänger an. Die Art kannst du frei benennen.');
+  } }),
+  kunde: (id) => ({ body: () => {
+    const c = S.by('customers', id); if (!c) return gone();
+    const fam = C.family(D.customers, id), acc = C.account(D.assets, fam), own = D.assets.filter((a) => fam.includes(a.custId)), kids = D.customers.filter((x) => x.parentId === id), dels = C.deliveries(D.assets).filter((d) => fam.includes(d.custId));
+    return `<div class="head"><h1>${esc(c.name)}</h1><div class="acts">${btn('form', 'Bearbeiten', `data-form="customer" data-arg="${esc(id)}"`)}${btn('form', 'Behälter anlegen', `data-form="assets" data-arg="${esc(id)}"`)}</div></div><p class="sub" style="margin:-12px 0 22px">${esc([c.no, c.kind, c.address, c.contact, c.phone, c.tour].filter(Boolean).join(', '))}${c.active === false ? ', inaktiv' : ''}</p>
+      <div class="duo">${c.active === false ? '' : `<a href="#ausgeben-${esc(id)}" style="--q:#ffe9ab">${svg(ICON.raus)}<span>Ausgeben<small>Behälter für diesen Kunden scannen</small></span></a>`}<a href="#zuruecknehmen-${esc(id)}" style="--q:#dbe2fd">${svg(ICON.rein)}<span>Zurücknehmen<small>${acc.open.length ? `${count(acc.open.length, 'Behälter fehlt', 'Behälter fehlen')} noch` : 'Gerade ist nichts draußen'}</small></span></a></div>
+      <dl class="facts"><div><dt>Ausgegeben</dt><dd class="big">${acc.out}</dd></div><div><dt>Zurück</dt><dd class="big">${acc.back}</dd></div><div><dt>Noch draußen</dt><dd class="big">${acc.open.length}</dd></div><div><dt>Rückgabequote</dt><dd class="big">${acc.quote === null ? '–' : Math.round(acc.quote * 100) + ' %'}</dd></div>${acc.lost ? `<div><dt>Verloren</dt><dd class="big">${acc.lost}</dd></div>` : ''}</dl>
+      ${c.notes ? `<p>${esc(c.notes)}</p>` : ''}${acc.open.length ? `<section class="sec"><h2>Noch draußen</h2>${chips(acc.open)}</section>` : ''}${kids.length ? `<section class="sec"><h2>Dazu gehören</h2><div class="chips">${kids.map((k) => `<a href="#kunde-${esc(k.id)}">${esc(k.name)}</a>`).join('')}</div></section>` : ''}
+      <section class="sec"><h2>Lieferungen</h2>${dels.length ? `<ul class="rows">${dels.slice(0, 20).map((d) => delRow(d, d.custId !== id)).join('')}</ul>` : '<p class="sub">Noch keine Lieferungen.</p>'}</section>${own.length ? `<section class="sec"><h2>Feste Behälter</h2>${chips(own)}</section>` : ''}`;
+  } }),
+
+  // Auswahl des Kunden, danach geht es direkt zum Scannen
+  waehlen: (how) => ({ head: `<div class="head"><h1>${how === 'zuruecknehmen' ? 'Von wem kommt etwas zurück?' : 'Wer bekommt Behälter?'}</h1>${how === 'zuruecknehmen' ? '' : newBtn('customer', 'Neuer Kunde')}</div><div class="search one"><input type="search" id="q" placeholder="Kunde suchen" aria-label="Kunde suchen"></div>`, body: () => {
+    const back = how === 'zuruecknehmen', q = val('#q').toLowerCase(), l = (back ? byNo(D.customers.map((c) => ({ ...c, no: '' }))) : activeCustomers()).map((c) => ({ c, open: openOf(c.id) })).filter((x) => (!back || x.open.length) && x.c.name.toLowerCase().includes(q));
+    return l.length ? `<ul class="rows">${l.map(({ c, open }) => `<li><a class="row" href="#${back ? 'zuruecknehmen' : 'ausgeben'}-${esc(c.id)}">${custAvatar(c.id)}<span class="grow"><b>${esc(c.name)}</b><span class="sub">${esc([c.kind, c.tour].filter(Boolean).join(', '))}</span></span><span class="pill ${open.some((a) => C.isOverdue(a)) ? 'late' : open.length ? 'draussen' : ''}">${open.length} draußen</span></a></li>`).join('')}</ul>` : back && !q ? empty('Alles zurück', 'Gerade ist kein Behälter bei einem Kunden.') : empty(q ? 'Nichts gefunden' : 'Noch keine Kunden', q ? 'Bitte anders suchen.' : 'Lege zuerst einen Kunden an.');
+  } }),
+  scannen: () => scanPage('', ''), ausgeben: (id) => scanPage('aus', id), zuruecknehmen: (id) => scanPage('ein', id),
+};
+const openOf = (id) => C.account(D.assets, C.family(D.customers, id)).open;
+function scanPage(mode, custId) {
+  if (scan.mode !== mode || scan.cust !== custId) { if (!scan.keep) scan.res = null; Object.assign(scan, { mode, cust: custId, asset: null, last: '', since: Date.now() }); }
+  scan.keep = false;
+  const c = custId && S.by('customers', custId); if (mode && !c) return { body: gone };
+  const tab = (m, h, l) => `<a href="#${h}-${esc(custId)}"${m === mode ? ' aria-current="page"' : ''}>${l}</a>`;
+  return { head: `<div class="head"><h1>${mode ? `<a href="#kunde-${esc(custId)}">${esc(c.name)}</a>` : 'Scannen'}</h1>${mode ? `<div class="seg">${tab('aus', 'ausgeben', 'Ausgeben')}${tab('ein', 'zuruecknehmen', 'Zurücknehmen')}</div>` : ''}</div>
+    <div class="scan"><section class="box"><h2 id="scan-hint">${{ aus: 'Behälter ausgeben', ein: 'Behälter zurücknehmen' }[mode] || 'Behälter scannen'}</h2><form id="scan-form"><input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" placeholder="Nummer" aria-label="Code oder Nummer"><button>Buchen</button></form><div class="acts">${btn('camera', 'Kamera')}<label class="btn light">Foto aufnehmen<input type="file" id="photo" accept="image/*" capture="environment" hidden></label></div>
+      ${mode === 'aus' ? '' : '<label class="chk"><input type="checkbox" id="dmg">Behälter ist beschädigt</label>'}
+      <video id="video" playsinline muted hidden></video><div id="res" aria-live="assertive"></div></section><section id="body"></section></div>`,
+    ready: () => { drawScan(); $('#code').focus({ preventScroll: true }); }, body: scanSide };
+}
+const gone = () => empty('Nicht gefunden', 'Dieser Eintrag ist nicht vorhanden oder wurde entfernt.', '<a class="btn" href="#uebersicht">Zur Übersicht</a>');
+const val = (q) => $(q)?.value || '';
+let wantState = '';
+function assetFilter() {
+  const q = C.norm(val('#q')), s = val('#s'), k = val('#k'), fam = k && C.family(D.customers, k);
+  const G = { aus: ['gesperrt', 'verloren', 'aussortiert'] };
+  return byNo(D.assets.filter((a) => (!q || [a.no, ...a.alias, ...a.tokens].some((x) => C.norm(x).includes(q)) || C.norm(name('types', a.typeId)).includes(q)) && (!s || (s === 'spaet' ? C.isOverdue(a) : (G[s] || [s]).includes(a.state))) && (!k || fam.includes(a.custId) || fam.includes(C.openTrip(a)?.custId))));
+}
+
+// ---- Scannen
+// mode: 'aus' ausgeben, 'ein' zurücknehmen, '' ohne Kunde.
+const scan = { mode: null, cust: '', asset: null, last: '', since: 0, keep: false, done: [], res: null };
+let sound = true; try { sound = localStorage.getItem('ton') !== '0'; } catch { /* nicht verfügbar */ }
+let audio;
+function signal(ok) {
+  if (!sound) return;
+  try { navigator.vibrate?.(ok ? 60 : [120, 60, 120]); audio ||= new AudioContext(); const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = ok ? 880 : 220; o.type = ok ? 'sine' : 'square'; g.gain.setValueAtTime(0.12, audio.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + (ok ? 0.15 : 0.4)); o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.4); } catch { /* ohne Ton weiter */ }
+}
+function drawScan() {
+  if (!$('#res')) return;
+  const r = scan.res; $('#res').innerHTML = r ? `<div class="res ${r.ok ? 'ok' : 'bad'}">${r.ok ? '✓ ' : '✕ '}${esc(r.title)}${r.text ? `<span>${esc(r.text)}</span>` : ''}${r.html || ''}${r.undo ? btn('undo-scan', 'Rückgängig', `data-n="${r.undo}"`) : ''}${scan.asset ? btn('drop', 'Abbrechen') : ''}</div>` : '';
+}
+const fits = (a, custId) => !a.custId || C.rootId(D.customers, a.custId) === C.rootId(D.customers, custId);
+const picks = (l) => `<div class="chips">${byNo(l).map((a) => `<button data-act="pick" data-code="${esc(a.no)}"${C.isOverdue(a) ? ' class="late"' : ''}>${esc(a.no)}</button>`).join('')}</div>`;
+function issuePanel(id) {
+  const today = C.day(), d = C.deliveries(D.assets).find((x) => x.custId === id && x.date === today);
+  const free = byNo(D.assets.filter((a) => a.state === 'frei' && fits(a, id))).sort((a, b) => !a.custId - !b.custId);
+  return `<div class="panel"><p class="tally"><b>${d?.out || 0}</b> heute ausgegeben</p>${d ? `${chips(d.items.map((x) => x.a))}<div class="acts" style="margin-top:18px"><a class="btn main" href="#lieferung-${esc(d.id)}">Fertig</a></div>` : '<p class="sub">Scanne nacheinander alle Behälter, die dieser Kunde bekommt.</p>'}</div>
+    <div class="panel"><h3>Oder antippen</h3>${free.length ? picks(free.slice(0, 16)) + (free.length > 16 ? `<p class="sub" style="margin-top:8px">und ${free.length - 16} weitere im Lager</p>` : '') : '<p class="sub">Keine passenden Behälter im Lager.</p>'}</div>`;
+}
+function returnPanel(id) { // zählt gegen genau die Menge, die ausgegeben wurde
+  const fam = C.family(D.customers, id), l = C.deliveries(D.assets).filter((d) => fam.includes(d.custId) && (d.open.length || d.items.some((x) => x.t.endAt >= scan.since))).reverse();
+  if (!l.length) return '<div class="panel"><h2>Nichts offen</h2><p class="sub">Dieser Kunde hat gerade keine Behälter von euch.</p></div>';
+  const sum = (k) => l.reduce((n, d) => n + d[k], 0), out = sum('out'), back = sum('back'), lost = sum('lost'), open = out - back - lost;
+  return `<div class="panel"><p class="tally"><b>${back} von ${out}</b> zurück</p><div class="bar"><i class="z" style="width:${(back / out) * 100}%"></i></div><p class="say ${open ? '' : 'good'}">${open ? `${count(open, 'Behälter fehlt', 'Behälter fehlen')} noch` : lost ? 'Nichts mehr offen' : 'Alle Behälter sind zurück'}${lost ? `, ${lost} verloren` : ''}</p>${l.map((d) => `<div class="part"><div class="t"><a href="#lieferung-${esc(d.id)}"><b>${date(d.date)}</b></a><span class="sub">${d.custId === id ? '' : `${esc(name('customers', d.custId))}, `}${d.back} von ${d.out}</span></div>${d.open.length ? picks(d.open) : ''}</div>`).join('')}<div class="acts" style="margin-top:20px"><a class="btn ${open ? '' : 'main'}" href="#kunde-${esc(id)}">${open ? 'Später weitermachen' : 'Fertig'}</a></div></div>`;
+}
+function scanSide() {
+  const mine = scan.done.filter((x) => x.mode === scan.mode && x.cust === scan.cust).slice(0, 12);
+  const done = mine.length ? `<div class="panel"><h2>Gerade gebucht</h2><ul class="rows">${mine.map((x) => `<li class="row"><span class="grow"><a href="#behaelter-${esc(x.id)}"><b>${esc(x.no)}</b></a><span class="sub">${esc(x.text)}</span></span>${x.undone ? '<span class="pill">Rückgängig gemacht</span>' : btn('undo-scan', 'Rückgängig', `data-n="${x.n}" aria-label="${esc(x.no)} rückgängig machen"`)}</li>`).join('')}</ul></div>` : '';
+  if (scan.mode === 'aus') return issuePanel(scan.cust) + done;
+  if (scan.mode === 'ein') return returnPanel(scan.cust) + done;
+  if (scan.asset) { const l = activeCustomers().sort((a, b) => (b.id === scan.asset.custId) - (a.id === scan.asset.custId)); return `<div class="panel"><h2>Wer bekommt ${esc(scan.asset.no)}?</h2><ul class="rows">${l.map((c) => `<li><button class="row pickc" data-act="give" data-id="${esc(c.id)}">${custAvatar(c.id)}<span class="grow"><b>${esc(c.name)}</b>${c.id === scan.asset.custId ? '<span class="sub">Behälter gehört fest dazu</span>' : ''}</span></button></li>`).join('')}</ul></div>`; }
+  if (scan.last) return returnPanel(scan.last) + done;
+  const help = [['draussen', 'Beim Kunden', 'wird zurückgenommen und ist wieder im Lager'], ['frei', 'Im Lager', 'du wählst, wer ihn bekommt']];
+  return `<div class="panel"><h2>Mit einem Kunden anfangen</h2><div class="acts" style="margin-top:14px"><a class="btn main" href="#waehlen-ausgeben">Ausgeben</a><a class="btn" href="#waehlen-zuruecknehmen">Zurücknehmen</a></div></div>${done || `<div class="panel"><h2>Oder direkt scannen</h2><ul class="rows">${help.map(([g, a, b]) => `<li class="row"><span class="ava" style="--a:color-mix(in srgb,var(--c-${g}) 45%,#fff)">${svg(ICON.behaelter)}</span><span class="grow"><b>${a}</b><span class="sub">${b}</span></span></li>`).join('')}</ul></div>`}`;
+}
+// Bei jedem Scan sofort sichtbar: wem der Behälter gehört und wo er zuletzt war.
+const about = (a) => { const t = C.openTrip(a); return `<span>Gehört zu: ${esc(a.custId ? name('customers', a.custId) : 'Gemeinsamer Bestand')}</span>${t ? `<span>Gerade bei: ${esc(name('customers', t.custId))}</span>` : ''}<span><a href="#behaelter-${esc(a.id)}">Behälter öffnen</a></span>`; };
+let serial = 0;
+function booked(before, after, text) { const n = ++serial; scan.done.unshift({ n, id: after.id, no: after.no, text, before, after, mode: scan.mode, cust: scan.cust }); scan.res = { ok: true, title: after.no, text, html: about(after), undo: n }; }
+let busyScan = Promise.resolve();
+const queueScan = (fn) => (busyScan = busyScan.then(async () => {
+  const slow = setTimeout(() => { const r = $('#res'); if (r) r.innerHTML = '<div class="res">Wird gebucht …</div>'; }, 250), ctx = {};
+  try { if (S.status.mode === 'laden') throw new C.RuleError('LADEN', 'Die Daten werden noch geladen.'); await fn(ctx); signal(scan.res?.ok !== false); }
+  catch (e) { scan.res = { ok: false, title: message(e), html: (ctx.asset ? about(ctx.asset) : '') + (e.code === 'FREMDER_KUNDE' ? btn('foreign', 'Ausnahmsweise erlauben') : e.code === 'ANDERER_KUNDE' ? btn('return-other', 'Dort zurücknehmen') : '') }; if (ctx.asset) scan.retry = { asset: ctx.asset, cust: ctx.cust }; scan.asset = null; signal(false); }
+  finally { clearTimeout(slow); }
+  drawScan(); refresh();
+}));
+const onScan = (raw) => { const code = C.norm(raw); if (code) return queueScan((ctx) => handleScan(code, ctx)); };
+async function handleScan(code, ctx) {
+  const asset = C.findAsset(D.assets, code);
+  if (!asset) throw new C.RuleError('UNBEKANNT', 'Dieser Code ist nicht bekannt. Es wurde nichts gebucht.');
+  ctx.asset = asset;
+  if (scan.mode === 'aus') return issue(asset, scan.cust, ctx);
+  const damaged = !!$('#dmg')?.checked;
+  if (!scan.mode && asset.state === 'frei' && !damaged) { scan.last = ''; scan.asset = asset; scan.res = { ok: true, title: `${asset.no} ist im Lager`, text: 'Wähle, wer ihn bekommt.', html: about(asset) }; return; }
+  await takeBack(asset, scan.mode ? { damaged, custIds: C.family(D.customers, scan.cust) } : { damaged });
+}
+async function issue(a, custId, ctx, exception) {
+  ctx.cust = custId;
+  let before; const after = await S.change('assets', a.id, (x) => { before = x; return C.issue(x, { custId, customers: D.customers, type: S.by('types', x.typeId), settings: S.settings(), exception }); });
+  booked(before, after, `Ausgegeben an ${name('customers', custId)}`);
+}
+async function takeBack(a, o) {
+  let before; const after = await S.change('assets', a.id, (x) => { before = x; return scan.mode ? C.giveBack(x, o) : C.scanBack(x, o); });
+  if ($('#dmg')) $('#dmg').checked = false;
+  const who = C.openTrip(before)?.custId; scan.last = who || '';
+  booked(before, after, who ? `Zurück von ${name('customers', who)}${o.damaged ? ', beschädigt und gesperrt' : ''}. ${openOf(who).length ? `Dort ${openOf(who).length === 1 ? 'fehlt' : 'fehlen'} noch ${openOf(who).length}.` : 'Dort ist jetzt nichts mehr offen.'}` : 'Als beschädigt gesperrt');
+}
+
+// Kamera und Foto
+let stream = null, lastCode = '', lastAt = 0;
+function stopCamera() { stream?.getTracks().forEach((t) => t.stop()); stream = null; const v = $('#video'); if (v) { v.hidden = true; v.srcObject = null; } const b = $('[data-act=camera]'); if (b) b.textContent = 'Kamera'; }
+function decode(src, w, h) { const k = Math.min(1, 900 / Math.max(w, h)), c = document.createElement('canvas'); c.width = w * k; c.height = h * k; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(src, 0, 0, c.width, c.height); const i = x.getImageData(0, 0, c.width, c.height); return window.jsQR(i.data, c.width, c.height)?.data; }
+async function camera() {
+  if (stream) return stopCamera();
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('none');
+    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    await lib('jsqr@1.4.0/dist/jsQR.js');
+    const v = $('#video'); if (!v) return s.getTracks().forEach((t) => t.stop());
+    stream = s; v.srcObject = s; v.hidden = false; await v.play(); $('[data-act=camera]').textContent = 'Kamera aus';
+    const loop = () => { if (stream !== s) return; if (v.videoWidth) { const c = decode(v, v.videoWidth, v.videoHeight); if (c) { const now = Date.now(); if (c !== lastCode || now - lastAt > 4000) onScan(c); lastCode = c; lastAt = now; } } setTimeout(loop, 160); };
+    loop();
+  } catch (e) { stopCamera(); toast(e.name === 'NotFoundError' ? 'Keine Kamera gefunden. Du kannst die Nummer eintippen.' : 'Die Kamera ist hier nicht verfügbar. Nimm stattdessen ein Foto auf oder tippe die Nummer ein.'); }
+}
+async function photo(file) { if (!file) return; await guard(async () => { await lib('jsqr@1.4.0/dist/jsQR.js'); const img = await createImageBitmap(file), c = decode(img, img.width, img.height); if (!c) throw new C.RuleError('FOTO', 'Auf dem Foto wurde kein QR-Code erkannt. Bitte näher heran und gerade halten.'); await onScan(c); }); }
+
+// ---- Aktionen
+async function offer(filename, make) {
+  if (!downloads && S.status.mode !== 'vorschau') return toast('Speichern ist in dieser Ansicht nicht möglich. Bitte im Browser öffnen.');
+  toast('Datei wird vorbereitet …');
+  try { const blob = await make(); if (downloads) await downloads.save({ filename, data: blob }); else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); } toast('Datei bereit.'); return true; }
+  catch (e) { toast(e.code === 'declined' ? 'Speichern abgebrochen.' : e.code ? 'Die Datei konnte nicht gespeichert werden. Bitte im Browser öffnen.' : message(e)); }
+}
+const labelAssets = (ids) => offer('Behaelter-Etiketten.pdf', () => assetSheet(ids.map((i) => S.by('assets', i)).map((a) => ({ ...a, typeName: name('types', a.typeId) }))));
+const simple = (id, fn, done) => guard(() => S.change('assets', id, fn), done);
+const withReason = (id, title, fn, done, text) => ask({ title, text, run: async (r) => { await S.change('assets', id, (a) => fn(a, r)); toast(done); } });
+
+const ACTS = {
+  close: closeForm, settings: () => openForm('settings'), form: (d) => openForm(d.form, d.arg || undefined),
+  go: (d) => { location.hash = d.to; },
+  filter: (d) => { wantState = d.state; if (location.hash === '#behaelter') route(); else location.hash = 'behaelter'; },
+  drop: () => { scan.asset = null; scan.res = null; drawScan(); refresh(); $('#code').focus({ preventScroll: true }); },
+  'undo-scan': (d) => { const x = scan.done.find((y) => y.n === Number(d.n)); if (x && !x.undone) queueScan(async (ctx) => { ctx.asset = S.by('assets', x.id); const a = await S.change('assets', x.id, (y) => C.undo(y, x.before, x.after)); x.undone = true; scan.asset = null; scan.res = { ok: true, title: a.no, text: `Rückgängig gemacht. Jetzt wieder: ${C.STATES[a.state]}.` }; }); },
+  pick: (d) => onScan(d.code), camera,
+  foreign: () => { const f = scan.retry; if (f) ask({ title: `${f.asset.no} trotzdem ausgeben`, text: `Er geht an ${name('customers', f.cust)}. Die feste Zuordnung bleibt bestehen.`, label: 'Ausgeben', run: (reason) => queueScan((ctx) => { ctx.asset = f.asset; return issue(f.asset, f.cust, ctx, reason); }) }); },
+  'return-other': () => { const f = scan.retry; if (f) queueScan((ctx) => { ctx.asset = f.asset; return takeBack(f.asset, {}); }); },
+  // Behälter war zuerst da, jetzt kommt der Kunde dazu. Weiter geht es bei diesem Kunden.
+  give: (d) => { const a = scan.asset; if (!a) return; scan.asset = null; Object.assign(scan, { mode: 'aus', cust: d.id, since: Date.now() }); location.hash = 'ausgeben-' + d.id; queueScan((ctx) => { ctx.asset = a; return issue(a, d.id, ctx); }); },
+  'issue-one': (d) => { const a = S.by('assets', d.id); location.hash = 'scannen'; setTimeout(() => onScan(a.no)); },
+  assign: (d) => openForm('assign', d.ids.split(',')), 'asset-labels': (d) => labelAssets(d.ids.split(',')),
+  'list-labels': () => labelAssets(assetFilter().map((a) => a.id)), 'list-assign': () => openForm('assign', assetFilter().map((a) => a.id)),
+  'list-csv': () => offer('Behaelter.csv', async () => new Blob([C.csv([['Nummer', 'Typ', 'Status', 'Überfällig', 'Fester Kunde', 'Zuletzt bei', 'Ausgeliefert', 'Zurück bis', 'Umläufe'], ...assetFilter().map((a) => { const t = C.openTrip(a); return [a.no, name('types', a.typeId), C.STATES[a.state], C.isOverdue(a) ? 'ja' : 'nein', a.custId ? name('customers', a.custId) : 'Gemeinsamer Bestand', t && name('customers', t.custId), t && when(t.outAt), t?.due, a.trips.filter((x) => x.outAt).length]; })])], { type: 'text/csv' })),
+  asset: ({ id, op }) => {
+    const n = S.by('assets', id)?.no;
+    ({ back: () => simple(id, (a) => C.giveBack(a), 'Zurückgenommen.'), backDamaged: () => simple(id, (a) => C.giveBack(a, { damaged: true }), 'Beschädigt zurückgenommen.'), 
+      damage: () => withReason(id, `${n} sperren`, C.damage, 'Gesperrt.'), repair: () => withReason(id, `${n} wieder freigeben`, C.repair, 'Wieder im Lager.'), retire: () => withReason(id, `${n} aussortieren`, C.retire, 'Aussortiert.', 'Der Behälter kann danach nicht mehr benutzt werden. Sein Verlauf bleibt erhalten.'), lose: () => withReason(id, 'Verlust bestätigen', C.lose, 'Verlust gebucht.'), recover: () => withReason(id, `${n} wiedergefunden`, C.recover, 'Zurückgebucht.'), code: () => withReason(id, 'Aufkleber ersetzen', C.replaceCode, 'Neuer Code ist aktiv.', 'Der alte Aufkleber funktioniert danach nicht mehr. Der Verlauf bleibt erhalten.') })[op]();
+  },
+  'sample-load': () => guard(async () => { if (D.assets.some((a) => !a.id.startsWith('bsp-'))) throw new C.RuleError('VORHANDEN', 'Beispieldaten lassen sich nur laden, solange noch keine eigenen Behälter angelegt sind.'); toast('Beispieldaten werden geladen …'); if (form) closeForm(); const r = await S.loadSample(sampleData()); if (r.errors.length) throw r.errors[0]; toast('Beispieldaten sind geladen.'); }),
+  'sample-clear': () => confirmBox({ title: 'Beispieldaten entfernen?', text: 'Alle mitgelieferten Kunden und Behälter werden gelöscht, samt ihrer Lieferungen. Selbst angelegte Einträge bleiben.', label: 'Entfernen', run: async () => { const r = await S.clearSample(); if (r.errors.length) throw r.errors[0]; toast('Beispieldaten entfernt.'); } }),
+};
+document.addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (!el) return; if (el.tagName === 'A') e.preventDefault(); ACTS[el.dataset.act]?.(el.dataset, el); });
+document.addEventListener('input', (e) => { if (['q', 's', 'k'].includes(e.target.id)) refresh(); });
+document.addEventListener('change', (e) => { if (e.target.id === 'photo') { photo(e.target.files[0]); e.target.value = ''; } });
+document.addEventListener('submit', (e) => { if (e.target.id !== 'scan-form') return; e.preventDefault(); const c = $('#code').value; $('#code').value = ''; $('#code').focus(); onScan(c); });
+
+// ---- Navigation und Zeichnen
+const ICON = { uebersicht: '<path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z"/>', lieferungen: '<path d="M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4M17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4"/>', raus: '<path d="M12 15V4M7 9l5-5 5 5M5 14v6h14v-6"/>', rein: '<path d="M12 4v11M7 10l5 5 5-5M5 14v6h14v-6"/>', scannen: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16"/>', behaelter: '<path d="M5 9h14l-1.5 11h-11zM3 5h18v4H3z"/>', kunden: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 0 1 0 8M19 15c2 1 3 3 3 6"/>' };
+const NAV = [['uebersicht', 'Übersicht'], ['kunden', 'Kunden'], ['scannen', 'Scannen'], ['behaelter', 'Behälter'], ['lieferungen', 'Lieferungen']];
+let page = null, key = '', last = '';
+function route() {
+  const h = decodeURIComponent(location.hash.slice(1)) || 'uebersicht', i = h.indexOf('-'), id = i < 0 ? '' : h.slice(i + 1); key = i < 0 ? h : h.slice(0, i);
+  if (!PAGES[key]) key = 'uebersicht';
+  stopCamera(); page = PAGES[key](id); last = '';
+  const at = { lieferung: 'lieferungen', kunde: 'kunden', ausgeben: 'scannen', zuruecknehmen: 'scannen', waehlen: 'scannen' }[key] || key;
+  $('#nav').innerHTML = NAV.map(([k, n, c = '']) => `<a class="${c}" href="#${k}"${k === at ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k] || ''}</svg>${n}</a>`).join('');
+  $('#main').innerHTML = S.status.mode === 'laden' ? '<p class="wait">Daten werden geladen …</p>' : key === 'uebersicht' ? '<div id="body"></div>' : page.body === scanSide ? `<div class="wrap">${page.head}</div>` : `<div class="wrap">${page.head || ''}<div id="body"></div></div>`;
+  if (S.status.mode !== 'laden') { page.ready?.(); refresh(); }
+  scrollTo(0, 0);
+}
+function refresh() {
+  const b = $('#body'); if (!b || !page) return;
+  const html = page.body(); if (html === last) return; // nur zeichnen, wenn sich etwas geändert hat
+  const f = b.contains(document.activeElement) ? [...b.querySelectorAll('a,button,select')].indexOf(document.activeElement) : -1;
+  last = html; b.innerHTML = html;
+  if (f >= 0) b.querySelectorAll('a,button,select')[f]?.focus({ preventScroll: true });
+  const q = $('[data-qr]', b); if (q) qrSvg(q.dataset.qr).then((s) => { q.innerHTML = s; }, () => { q.textContent = 'QR-Code gerade nicht ladbar'; q.style.padding = '16px'; });
+}
+let mode = '', queued = false;
+function onData() {
+  if (queued) return; queued = true;
+  requestAnimationFrame(() => {
+    queued = false;
+    const n = $('#notice'), t = S.status.message || (S.status.mode === 'vorschau' ? 'Vorschau mit Beispieldaten. Änderungen werden hier nicht gespeichert.' : Object.values(D).flat().some((x) => x.id.startsWith('bsp-')) ? 'Du siehst Beispieldaten. Entfernen kannst du sie in den Einstellungen oben rechts.' : '');
+    n.textContent = t; n.hidden = !t; n.className = S.status.message ? '' : 'quiet';
+    if (mode !== S.status.mode) { mode = S.status.mode; route(); if (mode !== 'laden' && pending) { const p = pending; pending = null; openForm(p.key, p.arg, p.values); } } else refresh();
+  });
+}
+addEventListener('hashchange', route);
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); else refresh(); });
+
+let pending = null;
+function boot(state = {}) {
+  if (state.scan) Object.assign(scan, { mode: state.scan.mode ?? null, cust: state.scan.cust || '', since: Date.now() });
+  pending = state.form || null;
+  route(); S.start(onData, sampleData).catch((e) => { S.status.message = message(e); onData(); });
+  window.claude?.use?.('downloads').then((d) => { downloads = d; });
+}
+window.claude?.hot?.snapshot?.(() => ({ scan: { mode: scan.mode, cust: scan.cust }, form: form && !['reason', 'confirm'].includes(form.key) ? { key: form.key, arg: form.arg, values: [...new FormData($('#dlg form'))] } : null }));
+if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data ?? {});
