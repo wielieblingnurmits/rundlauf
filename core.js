@@ -94,7 +94,28 @@ export function giveBack(a, { damaged = false, custIds, now = Date.now() } = {})
   return n;
 }
 export const damage = (a, reason, now) => step(a, ['frei'], 'gesperrt', 'Als beschädigt gesperrt', { reason: need(reason) }, now);
-export const repair = (a, reason, now) => step(a, ['gesperrt'], 'frei', 'Wieder freigegeben', { reason: need(reason) }, now);
+export function repair(a, reason, now = Date.now()) {
+  const n = step(a, ['gesperrt'], 'frei', 'Wieder freigegeben', { reason: need(reason) }, now);
+  if (n.damages) n.damages = n.damages.map((d) => (d.doneAt ? d : { ...d, doneAt: now }));
+  return n;
+}
+// Schaden mit Text und Fotos festhalten. Ein noch nutzbarer Behälter wird dabei gesperrt,
+// einer beim Kunden zugleich zurückgenommen.
+export function report(a, { text = '', photos = [], now = Date.now() }) {
+  text = text.trim();
+  if (!text && !photos.length) fail('PFLICHT', 'Bitte ein Foto machen oder den Schaden kurz beschreiben.');
+  const what = 'Schaden festgehalten', n = a.state === 'kunde' ? giveBack(a, { damaged: true, now }) : a.state === 'frei' ? step(a, ['frei'], 'gesperrt', 'Als beschädigt gesperrt', {}, now) : step(a, ['gesperrt'], 'gesperrt', what, {}, now);
+  if (text) n.log.at(-1).reason = text;
+  n.damages = [...(n.damages || []), { at: now, text, photos, custId: trip(n)?.custId || null }];
+  return n;
+}
+export function dropReport(a, at, now = Date.now()) {
+  const n = copy(a);
+  n.damages = (n.damages || []).filter((d) => d.at !== at);
+  for (const e of n.log) if (e.at === at) delete e.reason; // der Text soll auch im Verlauf weg sein
+  n.log.push({ at: now, what: 'Schadenseintrag entfernt' });
+  return n;
+}
 export const retire = (a, reason, now) => step(a, ['frei', 'gesperrt'], 'aussortiert', 'Aussortiert', { reason: need(reason) }, now);
 // Scan ohne Kunde: Was draußen ist, kommt zurück. Die Sperre schützt frisch Ausgegebenes vor einem Doppelscan.
 export const LOCK_MS = 10000;

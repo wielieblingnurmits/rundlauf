@@ -80,3 +80,12 @@ test('Frühere Zustände werden übersetzt', () => {
   const p = m('gepackt', [{ custId: 'a', packedAt: 1 }]); assert.equal(p.trips.length, 0); assert.equal(give(p).state, 'kunde');
   for (const x of ['unterwegs', 'rueckweg']) { const y = m(x, [o]); assert.equal(y.state, 'kunde'); assert.equal(C.giveBack(y).state, 'frei'); }
 });
+test('Schaden: Text oder Foto nötig, sperrt, nimmt vom Kunden zurück, ergänzbar, nach Reparatur behoben', () => {
+  assert.throws(() => C.report(asset(), { text: '  ' }), code('PFLICHT'));
+  const k = C.report(give(asset()), { text: 'Riss', photos: ['p1'] }); assert.equal(k.state, 'gesperrt'); assert.equal(C.trip(k).end, 'zurueck'); assert.equal(k.damages[0].custId, 'a'); assert.equal(k.log.at(-1).reason, 'Riss');
+  assert.equal(C.report(asset(), { photos: ['p1'] }).state, 'gesperrt');
+  const m = C.report(k, { text: 'Deckel fehlt', now: Date.now() + 5 }); assert.equal(m.damages.length, 2); assert.equal(m.trips.length, 1);
+  const r = C.repair(m, 'neu'); assert.equal(r.state, 'frei'); assert.ok(r.damages.every((d) => d.doneAt));
+  const d = C.dropReport(m, m.damages[0].at); assert.deepEqual(d.damages.map((x) => x.text), ['Deckel fehlt']); assert.equal(d.state, 'gesperrt'); assert.ok(!JSON.stringify(d).includes('Riss'));
+  assert.throws(() => C.report(C.lose(give(asset()), 'weg'), { text: 'x' }), code('STATUS'));
+});

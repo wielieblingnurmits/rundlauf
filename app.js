@@ -17,6 +17,7 @@ const chip = (a) => `<a href="#behaelter-${esc(a.id)}"${C.isOverdue(a) ? ' class
 const chips = (l) => `<div class="chips">${byNo(l).map(chip).join('')}</div>`;
 let downloads = null;
 const GROUP = { frei: 'frei', kunde: 'draussen', gesperrt: 'aus', verloren: 'aus', aussortiert: 'aus' };
+const pillOf = (a) => (C.isOverdue(a) || a.state === 'gesperrt' ? 'late' : GROUP[a.state]);
 const TINTS = ['#fdebd3', '#def2e7', '#e4e9fd', '#fde4df', '#eee5f8', '#dff1f6'];
 const svg = (p) => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
 const tint = (id) => TINTS[[...String(id)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % TINTS.length];
@@ -39,10 +40,10 @@ function openForm(key, arg, restore) {
   if (!f) return;
   form = { key, arg, submit: f.submit };
   const d = $('#dlg');
-  d.innerHTML = `<form method="dialog" novalidate><h2 id="dlg-title">${esc(f.title)}</h2>${f.body}<p class="err" role="alert" hidden></p><div class="foot">${f.extra || ''}<button type="button" data-act="close">Abbrechen</button>${f.label ? `<button class="main" type="submit">${esc(f.label)}</button>` : ''}</div></form>`;
+  d.innerHTML = `<form method="dialog" novalidate><h2 id="dlg-title">${esc(f.title)}</h2>${f.body}<p class="err" role="alert" hidden></p><div class="foot">${f.extra || ''}<button type="button" data-act="close">${f.cancel || 'Abbrechen'}</button>${f.label ? `<button class="main" type="submit">${esc(f.label)}</button>` : ''}</div></form>`;
   f.ready?.(d, restore);
   if (restore) for (const [k, v] of restore) { const e = d.querySelector(`[name="${CSS.escape(k)}"]`); if (e) e.type === 'checkbox' ? (e.checked = true) : (e.value = v); }
-  d.className = ['reason', 'confirm', 'alias', 'type', 'assign', 'settings'].includes(key) ? 'small' : '';
+  d.className = ['reason', 'confirm', 'alias', 'type', 'assign', 'settings', 'damage'].includes(key) ? 'small' : '';
   if (!d.open) d.showModal();
 }
 const closeForm = () => { form = null; $('#dlg').close(); };
@@ -64,6 +65,17 @@ const L = (label, control, cls = '') => `<label class="${cls}">${label}${control
 
 const FORMS = {
   reason: ({ title, text = '', label = 'Bestätigen', run }) => run && ({ title, label, body: `${text ? `<p style="margin-bottom:16px">${esc(text)}</p>` : ''}${L('Grund', '<input name="reason" maxlength="300" autocomplete="off">')}`, submit: (fd) => run(must(fd, 'reason', 'Grund')) }),
+  damage: (id) => { const a = S.by('assets', id); if (!a) return null; shots.forEach((s) => URL.revokeObjectURL(s.url)); shots = [];
+    const can = pictures || S.status.mode === 'vorschau', pick = (n, attrs, l) => `<label class="btn">${l}<input type="file" id="${n}" accept="image/*" ${attrs} hidden></label>`;
+    return { title: `Schaden an ${a.no}`, label: 'Speichern', cancel: a.state === 'gesperrt' ? 'Später' : 'Abbrechen', body: `${{ frei: '<p class="sub gap">Der Behälter wird dabei gesperrt.</p>', kunde: '<p class="sub gap">Der Behälter wird dabei zurückgenommen und gesperrt.</p>' }[a.state] || ''}
+      ${can ? `<div class="acts">${pick('shot', 'capture="environment"', 'Foto aufnehmen')}${pick('shots', 'multiple', 'Bild auswählen')}</div><div class="shots" id="shots-list"></div>` : '<p class="sub gap">Fotos kann nur hinzufügen, wer diese Anwendung bearbeiten darf.</p>'}
+      ${L('Was ist beschädigt?', '<textarea name="text" maxlength="500" placeholder="z. B. Ecke eingedrückt, Deckel fehlt"></textarea>')}`,
+      submit: async (fd) => {
+        const text = txt(fd, 'text'), mine = shots; if (!text && !mine.length) C.report(a, { text }); // meldet, was fehlt
+        for (const s of mine) s.id ||= await storeShot(s);
+        await S.change('assets', id, (x) => C.report(x, { text, photos: mine.map((s) => s.id) })); toast('Schaden festgehalten.');
+      } }; },
+  picture: (src) => ({ title: 'Foto', cancel: 'Schließen', body: `<img class="full" src="${esc(src)}" alt="Foto des Schadens">` }),
   confirm: ({ title, text, label, run }) => run && ({ title, label, body: `<p>${esc(text)}</p>`, submit: () => run() }),
   customer: (id) => {
     const c = S.by('customers', id) || {}, below = id ? C.family(D.customers, id) : [];
@@ -101,6 +113,37 @@ const FORMS = {
       <h3 style="margin:22px 0 8px">Beispieldaten</h3>${demo ? '<button type="button" class="danger" data-act="sample-clear">Beispieldaten entfernen</button>' : '<button type="button" data-act="sample-load">Beispieldaten laden</button>'}`,
     submit: async (fd) => { const n = whole(fd, 'returnDays', 'Rückgabe nach Tagen'); if (n === null) throw new C.RuleError('PFLICHT', 'Bitte eine Zahl angeben.'); sound = fd.has('sound'); try { localStorage.setItem('ton', sound ? '1' : '0'); } catch { /* nicht verfügbar */ } if (n !== S.settings().returnDays) await S.save('settings', 'app', { returnDays: n }); } }; },
 };
+
+// ---- Fotos: verkleinert als eigene Datei gespeichert, im Behälter steht nur die Kennung
+let pictures = null, shots = []; // shots: ausgewählte Fotos im offenen Formular { blob, url, id }
+const MAX_SHOTS = 6;
+const picSrc = (id) => (/^[\w-]{8,80}$/.test(id) ? '/_blob/' + id : String(id).startsWith('blob:') ? id : '');
+const drawShots = () => { const l = $('#shots-list'); if (l) l.innerHTML = shots.map((s, i) => `<span><img src="${esc(s.url)}" alt="Foto ${i + 1}"><button type="button" data-act="shot-del" data-i="${i}" aria-label="Foto ${i + 1} entfernen">✕</button></span>`).join(''); };
+const formError = (t) => { const e = $('#dlg .err'); if (e) { e.textContent = t; e.hidden = !t; } };
+async function addShots(files) {
+  const into = shots; formError('');
+  for (const f of files) {
+    if (into.length >= MAX_SHOTS) { formError(`Mehr als ${MAX_SHOTS} Fotos gehen nicht auf einmal.`); break; }
+    try {
+      const img = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); img.close();
+      const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.82)); if (!blob) throw new Error('leer');
+      if (into !== shots || form?.key !== 'damage') return; // Formular wurde inzwischen geschlossen
+      into.push({ blob, url: URL.createObjectURL(blob) }); drawShots();
+    } catch { formError('Dieses Bild lässt sich nicht lesen. Bitte ein anderes wählen.'); }
+  }
+}
+async function storeShot(s) {
+  if (!pictures) return URL.createObjectURL(s.blob); // Vorschau: nur im Arbeitsspeicher
+  for (let i = 0; ; i++) {
+    try { return (await pictures.upload(s.blob, { type: 'image/jpeg' })).id; }
+    catch (e) {
+      if (e.code === 'store_unavailable' && !i) { await new Promise((r) => setTimeout(r, 800)); continue; }
+      console.error(e); throw new C.RuleError('FOTO', e.code === 'quota_or_state' ? 'Der Speicherplatz für Fotos ist voll. Der Schaden wurde noch nicht gespeichert.' : 'Das Foto konnte nicht gespeichert werden. Bitte noch einmal versuchen oder ohne Foto speichern.');
+    }
+  }
+}
+const damageList = (a) => (a.damages?.length ? `<section class="sec"><h2>Schäden</h2><ul class="rows">${[...a.damages].reverse().map((d) => `<li class="miss"><div class="t"><b>${when(d.at)}</b>${d.doneAt ? '<span class="pill frei">Behoben</span>' : '<span class="pill late">Offen</span>'}</div>${d.text ? `<p class="note">${esc(d.text)}</p>` : ''}${d.custId ? `<p class="sub">Zuletzt bei ${esc(name('customers', d.custId))}</p>` : ''}${d.photos.length ? `<div class="shots">${d.photos.map((p, i) => `<button data-act="picture" data-src="${esc(picSrc(p))}" aria-label="Foto ${i + 1} vergrößern"><img src="${esc(picSrc(p))}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}${btn('damage-del', 'Eintrag löschen', `data-id="${esc(a.id)}" data-at="${d.at}"`, 'link')}</li>`).join('')}</ul></section>` : '');
 const ask = (o) => openForm('reason', o), confirmBox = (o) => openForm('confirm', o);
 
 // ---- Seiten: head bleibt beim Aktualisieren stehen (Suchfelder), body wird neu gezeichnet
@@ -147,18 +190,19 @@ const PAGES = {
   behaelter: (id) => id ? { body: () => {
     const a = S.by('assets', id); if (!a) return gone();
     const t = C.openTrip(a), d = `data-id="${esc(id)}"`, b = (k, l, c) => btn('asset', l, `${d} data-op="${k}"`, c);
-    const A = { frei: [btn('issue-one', 'Ausgeben', d, 'main'), b('damage', 'Als beschädigt melden'), b('retire', 'Aussortieren', 'danger')], kunde: [b('back', 'Zurücknehmen', 'main')], gesperrt: [b('repair', 'Wieder freigeben', 'main'), b('retire', 'Aussortieren', 'danger')], verloren: [b('recover', 'Wiedergefunden', 'main')], aussortiert: [] }[a.state];
+    const A = { frei: [btn('issue-one', 'Ausgeben', d, 'main'), b('damage', 'Schaden melden'), b('retire', 'Aussortieren', 'danger')], kunde: [b('back', 'Zurücknehmen', 'main')], gesperrt: [b('repair', 'Wieder freigeben', 'main'), b('damage', 'Schaden dokumentieren'), b('retire', 'Aussortieren', 'danger')], verloren: [b('recover', 'Wiedergefunden', 'main')], aussortiert: [] }[a.state];
     if (t) A.push(b('backDamaged', 'Beschädigt zurück'), b('lose', 'Verlust bestätigen', 'danger'));
-    return `<div class="head"><h1>${esc(a.no)}</h1><span class="pill ${C.isOverdue(a) ? 'late' : GROUP[a.state]}">${C.isOverdue(a) ? 'Überfällig' : C.STATES[a.state]}</span></div>
+    return `<div class="head"><h1>${esc(a.no)}</h1><span class="pill ${pillOf(a)}">${C.isOverdue(a) ? 'Überfällig' : C.STATES[a.state]}</span></div>
       <dl class="facts three"><div><dt>Typ</dt><dd>${esc(name('types', a.typeId))}</dd></div><div><dt>Gehört fest zu</dt><dd>${esc(a.custId ? name('customers', a.custId) : 'Gemeinsamer Bestand')}</dd></div>${t ? `<div><dt>Gerade bei</dt><dd><a href="#lieferung-${esc(t.custId)}_${C.day(t.outAt)}">${esc(name('customers', t.custId))}</a></dd></div><div><dt>Zurück bis</dt><dd>${date(t.due)}</dd></div>` : ''}<div><dt>Umläufe</dt><dd>${a.trips.filter((x) => x.outAt).length}</dd></div>${a.alias.length ? `<div><dt>Weitere Codes</dt><dd>${esc(a.alias.join(', '))}</dd></div>` : ''}</dl>
       <div class="acts">${A.join('')}</div>
+      ${damageList(a)}
       <div class="two sec"><section><h2>Verlauf</h2><ul class="rows">${[...a.log].reverse().slice(0, 60).map((e) => `<li class="row"><span class="grow"><b>${esc(e.what)}</b>${e.reason ? `<span class="sub">${esc(e.reason)}</span>` : ''}<span class="sub">${when(e.at)}</span></span></li>`).join('')}</ul></section>
       <section><h2>Aufkleber</h2><div class="qr" data-qr="${esc(a.tokens[0])}"></div><div class="acts" style="margin-top:14px">${btn('asset-labels', 'Etikett als PDF', `data-ids="${esc(id)}"`)}${b('code', 'Aufkleber ersetzen')}${btn('form', 'Code verknüpfen', `data-form="alias" data-arg="${esc(id)}"`)}${t ? '' : btn('assign', 'Neu zuordnen', `data-ids="${esc(id)}"`)}</div></section></div>`;
   } } : { head: `<div class="head"><h1>Behälter</h1>${newBtn('assets', 'Behälter anlegen')}</div><div class="search"><input type="search" id="q" placeholder="Nummer oder Code" aria-label="Behälter suchen"><select id="s" aria-label="Status"><option value="">Jeder Status</option><option value="spaet">Überfällig</option><option value="aus">Nicht nutzbar</option>${pairs(C.STATES)}</select><select id="k" aria-label="Kunde"><option value="">Alle Kunden</option>${opts(activeCustomers())}</select></div>`,
     ready: () => { $('#s').value = { draussen: 'kunde' }[wantState] || wantState; wantState = ''; }, body: () => {
       const l = assetFilter(), show = l.slice(0, 200);
       if (!D.assets.length) return empty('Noch keine Behälter', 'Jeder Behälter bekommt eine Nummer und einen dauerhaften QR-Code.');
-      return `<div class="head"><p class="sub">${count(l.length, 'Behälter', 'Behälter')}${l.length > show.length ? ', die ersten 200 werden gezeigt' : ''}</p><div class="acts">${l.length ? btn('list-labels', 'Etiketten') + btn('list-assign', 'Alle zuordnen') + btn('list-csv', 'Liste exportieren') : ''}</div></div><ul class="rows">${show.map((a) => { const late = C.isOverdue(a), t = C.openTrip(a); return `<li><a class="row" href="#behaelter-${esc(a.id)}">${boxIcon(a)}<span class="grow"><b>${esc(a.no)}</b><span class="sub">${esc([name('types', a.typeId), t ? `bei ${name('customers', t.custId)}` : a.custId ? name('customers', a.custId) : 'Gemeinsamer Bestand'].join(', '))}</span></span><span class="pill ${late ? 'late' : GROUP[a.state]}">${late ? 'Überfällig' : C.STATES[a.state]}</span></a></li>`; }).join('')}</ul>`;
+      return `<div class="head"><p class="sub">${count(l.length, 'Behälter', 'Behälter')}${l.length > show.length ? ', die ersten 200 werden gezeigt' : ''}</p><div class="acts">${l.length ? btn('list-labels', 'Etiketten') + btn('list-assign', 'Alle zuordnen') + btn('list-csv', 'Liste exportieren') : ''}</div></div><ul class="rows">${show.map((a) => { const late = C.isOverdue(a), t = C.openTrip(a); return `<li><a class="row" href="#behaelter-${esc(a.id)}">${boxIcon(a)}<span class="grow"><b>${esc(a.no)}</b><span class="sub">${esc([name('types', a.typeId), t ? `bei ${name('customers', t.custId)}` : a.custId ? name('customers', a.custId) : 'Gemeinsamer Bestand'].join(', '))}</span></span><span class="pill ${pillOf(a)}">${late ? 'Überfällig' : C.STATES[a.state]}</span></a></li>`; }).join('')}</ul>`;
     } },
 
   kunden: () => ({ head: `<div class="head"><h1>Kunden</h1>${newBtn('customer', 'Neuer Kunde')}</div><div class="search"><input type="search" id="q" placeholder="Name, Art oder Tour" aria-label="Kunden suchen"></div>`, body: () => {
@@ -214,7 +258,7 @@ function signal(ok) {
 }
 function drawScan() {
   if (!$('#res')) return;
-  const r = scan.res; $('#res').innerHTML = r ? `<div class="res ${r.ok ? 'ok' : 'bad'}">${r.ok ? '✓ ' : '✕ '}${esc(r.title)}${r.text ? `<span>${esc(r.text)}</span>` : ''}${r.html || ''}${r.undo ? btn('undo-scan', 'Rückgängig', `data-n="${r.undo}"`) : ''}${scan.asset ? btn('drop', 'Abbrechen') : ''}</div>` : '';
+  const r = scan.res; $('#res').innerHTML = r ? `<div class="res ${r.ok ? 'ok' : 'bad'}">${r.ok ? '✓ ' : '✕ '}${esc(r.title)}${r.text ? `<span>${esc(r.text)}</span>` : ''}${r.html || ''}${r.undo ? btn('undo-scan', 'Rückgängig', `data-n="${r.undo}"`) : ''}${r.harm ? btn('damage', 'Schaden melden', `data-id="${esc(r.harm)}"`) : ''}${scan.asset ? btn('drop', 'Abbrechen') : ''}</div>` : '';
 }
 const fits = (a, custId) => !a.custId || C.rootId(D.customers, a.custId) === C.rootId(D.customers, custId);
 const picks = (l) => `<div class="chips">${byNo(l).map((a) => `<button data-act="pick" data-code="${esc(a.no)}"${C.isOverdue(a) ? ' class="late"' : ''}>${esc(a.no)}</button>`).join('')}</div>`;
@@ -252,7 +296,7 @@ const queueScan = (fn) => (busyScan = busyScan.then(async () => {
   finally { clearTimeout(slow); }
   drawScan(); refresh();
 }));
-const onScan = (raw) => { const code = C.norm(raw); if (code) return queueScan((ctx) => handleScan(code, ctx)); };
+const onScan = (raw) => { const code = C.norm(raw); if (code && !$('#dlg').open) return queueScan((ctx) => handleScan(code, ctx)); };
 async function handleScan(code, ctx) {
   const asset = C.findAsset(D.assets, code);
   if (!asset) throw new C.RuleError('UNBEKANNT', 'Dieser Code ist nicht bekannt. Es wurde nichts gebucht.');
@@ -272,6 +316,8 @@ async function takeBack(a, o) {
   if ($('#dmg')) $('#dmg').checked = false;
   const who = C.openTrip(before)?.custId; scan.last = who || '';
   booked(before, after, who ? `Zurück von ${name('customers', who)}${o.damaged ? ', beschädigt und gesperrt' : ''}. ${openOf(who).length ? `Dort ${openOf(who).length === 1 ? 'fehlt' : 'fehlen'} noch ${openOf(who).length}.` : 'Dort ist jetzt nichts mehr offen.'}` : 'Als beschädigt gesperrt');
+  if (who) scan.res.harm = after.id;
+  if (after.state === 'gesperrt') openForm('damage', after.id);
 }
 
 // Kamera und Foto
@@ -314,21 +360,24 @@ const ACTS = {
   'return-other': () => { const f = scan.retry; if (f) queueScan((ctx) => { ctx.asset = f.asset; return takeBack(f.asset, {}); }); },
   // Behälter war zuerst da, jetzt kommt der Kunde dazu. Weiter geht es bei diesem Kunden.
   give: (d) => { const a = scan.asset; if (!a) return; scan.asset = null; Object.assign(scan, { mode: 'aus', cust: d.id, since: Date.now() }); location.hash = 'ausgeben-' + d.id; queueScan((ctx) => { ctx.asset = a; return issue(a, d.id, ctx); }); },
+  damage: (d) => openForm('damage', d.id), picture: (d) => openForm('picture', d.src),
+  'shot-del': (d) => { const [s] = shots.splice(Number(d.i), 1); if (s) URL.revokeObjectURL(s.url); drawShots(); },
+  'damage-del': (d) => { const at = Number(d.at), x = S.by('assets', d.id)?.damages?.find((y) => y.at === at); if (x) confirmBox({ title: 'Schadenseintrag löschen?', text: x.photos.length ? 'Text und Fotos werden endgültig gelöscht.' : 'Der Text wird endgültig gelöscht.', label: 'Löschen', run: async () => { await S.change('assets', d.id, (a) => C.dropReport(a, at)); toast('Eintrag gelöscht.'); for (const p of x.photos) pictures?.delete(p).catch((e) => console.warn('Foto nicht gelöscht', e.code)); } }); },
   'issue-one': (d) => { const a = S.by('assets', d.id); location.hash = 'scannen'; setTimeout(() => onScan(a.no)); },
   assign: (d) => openForm('assign', d.ids.split(',')), 'asset-labels': (d) => labelAssets(d.ids.split(',')),
   'list-labels': () => labelAssets(assetFilter().map((a) => a.id)), 'list-assign': () => openForm('assign', assetFilter().map((a) => a.id)),
   'list-csv': () => offer('Behaelter.csv', async () => new Blob([C.csv([['Nummer', 'Typ', 'Status', 'Überfällig', 'Fester Kunde', 'Zuletzt bei', 'Ausgeliefert', 'Zurück bis', 'Umläufe'], ...assetFilter().map((a) => { const t = C.openTrip(a); return [a.no, name('types', a.typeId), C.STATES[a.state], C.isOverdue(a) ? 'ja' : 'nein', a.custId ? name('customers', a.custId) : 'Gemeinsamer Bestand', t && name('customers', t.custId), t && when(t.outAt), t?.due, a.trips.filter((x) => x.outAt).length]; })])], { type: 'text/csv' })),
   asset: ({ id, op }) => {
     const n = S.by('assets', id)?.no;
-    ({ back: () => simple(id, (a) => C.giveBack(a), 'Zurückgenommen.'), backDamaged: () => simple(id, (a) => C.giveBack(a, { damaged: true }), 'Beschädigt zurückgenommen.'), 
-      damage: () => withReason(id, `${n} sperren`, C.damage, 'Gesperrt.'), repair: () => withReason(id, `${n} wieder freigeben`, C.repair, 'Wieder im Lager.'), retire: () => withReason(id, `${n} aussortieren`, C.retire, 'Aussortiert.', 'Der Behälter kann danach nicht mehr benutzt werden. Sein Verlauf bleibt erhalten.'), lose: () => withReason(id, 'Verlust bestätigen', C.lose, 'Verlust gebucht.'), recover: () => withReason(id, `${n} wiedergefunden`, C.recover, 'Zurückgebucht.'), code: () => withReason(id, 'Aufkleber ersetzen', C.replaceCode, 'Neuer Code ist aktiv.', 'Der alte Aufkleber funktioniert danach nicht mehr. Der Verlauf bleibt erhalten.') })[op]();
+    ({ back: () => simple(id, (a) => C.giveBack(a), 'Zurückgenommen.'), backDamaged: () => openForm('damage', id), 
+      damage: () => openForm('damage', id), repair: () => withReason(id, `${n} wieder freigeben`, C.repair, 'Wieder im Lager.'), retire: () => withReason(id, `${n} aussortieren`, C.retire, 'Aussortiert.', 'Der Behälter kann danach nicht mehr benutzt werden. Sein Verlauf bleibt erhalten.'), lose: () => withReason(id, 'Verlust bestätigen', C.lose, 'Verlust gebucht.'), recover: () => withReason(id, `${n} wiedergefunden`, C.recover, 'Zurückgebucht.'), code: () => withReason(id, 'Aufkleber ersetzen', C.replaceCode, 'Neuer Code ist aktiv.', 'Der alte Aufkleber funktioniert danach nicht mehr. Der Verlauf bleibt erhalten.') })[op]();
   },
   'sample-load': () => guard(async () => { if (D.assets.some((a) => !a.id.startsWith('bsp-'))) throw new C.RuleError('VORHANDEN', 'Beispieldaten lassen sich nur laden, solange noch keine eigenen Behälter angelegt sind.'); toast('Beispieldaten werden geladen …'); if (form) closeForm(); const r = await S.loadSample(sampleData()); if (r.errors.length) throw r.errors[0]; toast('Beispieldaten sind geladen.'); }),
   'sample-clear': () => confirmBox({ title: 'Beispieldaten entfernen?', text: 'Alle mitgelieferten Kunden und Behälter werden gelöscht, samt ihrer Lieferungen. Selbst angelegte Einträge bleiben.', label: 'Entfernen', run: async () => { const r = await S.clearSample(); if (r.errors.length) throw r.errors[0]; toast('Beispieldaten entfernt.'); } }),
 };
 document.addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (!el) return; if (el.tagName === 'A') e.preventDefault(); ACTS[el.dataset.act]?.(el.dataset, el); });
 document.addEventListener('input', (e) => { if (['q', 's', 'k'].includes(e.target.id)) refresh(); });
-document.addEventListener('change', (e) => { if (e.target.id === 'photo') { photo(e.target.files[0]); e.target.value = ''; } });
+document.addEventListener('change', (e) => { if (['shot', 'shots'].includes(e.target.id)) { addShots([...e.target.files]); e.target.value = ''; } if (e.target.id === 'photo') { photo(e.target.files[0]); e.target.value = ''; } });
 document.addEventListener('submit', (e) => { if (e.target.id !== 'scan-form') return; e.preventDefault(); const c = $('#code').value; $('#code').value = ''; $('#code').focus(); onScan(c); });
 
 // ---- Navigation und Zeichnen
@@ -371,7 +420,8 @@ function boot(state = {}) {
   if (state.scan) Object.assign(scan, { mode: state.scan.mode ?? null, cust: state.scan.cust || '', since: Date.now() });
   pending = state.form || null;
   route(); S.start(onData, sampleData).catch((e) => { S.status.message = message(e); onData(); });
+  window.claude?.use?.('assets').then((a) => { pictures = a; });
   window.claude?.use?.('downloads').then((d) => { downloads = d; });
 }
-window.claude?.hot?.snapshot?.(() => ({ scan: { mode: scan.mode, cust: scan.cust }, form: form && !['reason', 'confirm'].includes(form.key) ? { key: form.key, arg: form.arg, values: [...new FormData($('#dlg form'))] } : null }));
+window.claude?.hot?.snapshot?.(() => ({ scan: { mode: scan.mode, cust: scan.cust }, form: form && !['reason', 'confirm', 'picture'].includes(form.key) ? { key: form.key, arg: form.arg, values: [...new FormData($('#dlg form'))] } : null }));
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data ?? {});

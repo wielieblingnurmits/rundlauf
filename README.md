@@ -3,7 +3,8 @@
 Mehrwegbehälter an Kunden ausgeben, in gleicher Menge zurücknehmen und wiederfinden.
 
 Ablauf: Behälter anlegen, etikettieren, Kunden wählen, scannen. Zurückgenommenes ist sofort wieder im Lager. Alles, was ein Kunde an einem Tag
-bekommt, ist eine Lieferung. Beim Zurücknehmen zählt die App gegen diese Menge.
+bekommt, ist eine Lieferung. Beim Zurücknehmen zählt die App gegen diese Menge. Schäden lassen sich mit Fotos und
+kurzem Text festhalten, direkt bei der Rücknahme oder später.
 
 - `core.js`: Fachregeln, ohne Oberfläche und Datenbank. Tests: `npm test`
 - `store.js`: Speichern, Sperren gegen gleichzeitige Buchungen, Vorschau ohne Datenbank
