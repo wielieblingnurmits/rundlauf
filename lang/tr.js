@@ -432,4 +432,13 @@ export default {
   "Alle anzeigen": "Tümünü göster",
   "Unvollständig": "Eksik",
   "Bisher zugeordnet": "Şu anki atama",
+  "Alle Behälter umhängen": "Tüm kapları taşı",
+  "Alle umhängen": "Tümünü taşı",
+  "Umhängen": "Taşı",
+  "Kunde: {0}": "Müşteri: {0}",
+  "Werden umgehängt: {0}": "Taşınacak: {0}",
+  "Noch draußen: {0}. Diese bleiben zugeordnet, bis sie zurück sind.": "Hâlâ dışarıda: {0}. Bunlar geri gelene kadar atanmış kalır.",
+  "Neu zuordnen zu": "Yeni atama",
+  "Kunde wird nicht mehr beliefert": "Müşteriye artık teslimat yapılmıyor",
+  "{0} Behälter umgehängt.": "Taşınan kap: {0}.",
 };

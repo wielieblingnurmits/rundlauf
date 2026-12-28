@@ -432,4 +432,13 @@ export default {
   "Alle anzeigen": "Pokaż wszystkie",
   "Unvollständig": "Niekompletne",
   "Bisher zugeordnet": "Dotychczas przypisane do",
+  "Alle Behälter umhängen": "Przepisz wszystkie pojemniki",
+  "Alle umhängen": "Przepisz wszystkie",
+  "Umhängen": "Przepisz",
+  "Kunde: {0}": "Klient: {0}",
+  "Werden umgehängt: {0}": "Do przepisania: {0}",
+  "Noch draußen: {0}. Diese bleiben zugeordnet, bis sie zurück sind.": "Jeszcze w obiegu: {0}. Pozostaną przypisane do czasu zwrotu.",
+  "Neu zuordnen zu": "Przypisz do",
+  "Kunde wird nicht mehr beliefert": "Klient nie jest już obsługiwany",
+  "{0} Behälter umgehängt.": "Przepisane pojemniki: {0}.",
 };

@@ -432,4 +432,13 @@ export default {
   "Alle anzeigen": "عرض الكل",
   "Unvollständig": "غير مكتمل",
   "Bisher zugeordnet": "مخصّصة حاليًا لـ",
+  "Alle Behälter umhängen": "نقل جميع الحاويات",
+  "Alle umhängen": "نقل الكل",
+  "Umhängen": "نقل",
+  "Kunde: {0}": "العميل: {0}",
+  "Werden umgehängt: {0}": "سيتم نقلها: {0}",
+  "Noch draußen: {0}. Diese bleiben zugeordnet, bis sie zurück sind.": "ما زالت في الخارج: {0}. تبقى مخصّصة حتى تعود.",
+  "Neu zuordnen zu": "تخصيص إلى",
+  "Kunde wird nicht mehr beliefert": "لم يعد يتم التوريد لهذا العميل",
+  "{0} Behälter umgehängt.": "الحاويات المنقولة: {0}.",
 };
