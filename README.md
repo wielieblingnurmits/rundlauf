@@ -28,6 +28,12 @@ Einrichten:
 Passwörter verlassen das Gerät nicht: Es schickt nur einen daraus berechneten Schlüssel (PBKDF2, 600.000 Runden),
 den der Server gesalzen als Hash speichert. Nach 8 Fehlversuchen ist 15 Minuten Pause.
 
+## Testversion als App
+
+Ohne Server speichert Rundlauf nur auf dem jeweiligen Gerät und lässt sich auf dem Startbildschirm installieren.
+Der Zweig `gh-pages` enthält dafür den Inhalt von `public` und wird über GitHub Pages ausgeliefert. Neuen Stand
+übernehmen: `git subtree push --prefix public origin gh-pages`. Bitte keine echten Kundendaten eintragen.
+
 ## Aufbau
 
 - `public/core.js`: Fachregeln, ohne Oberfläche und Datenbank
@@ -38,6 +44,8 @@ den der Server gesalzen als Hash speichert. Nach 8 Fehlversuchen ist 15 Minuten 
 - `public/sample.js`: fiktive Beispieldaten
 - `public/lib`, `public/fonts`: jsQR, qrcode-generator, jsPDF und Nunito, unverändert übernommen
 - `server/worker.js`: Anmeldung, Zugänge, Daten, Fotos
+
+- `public/device.js`, `sw.js`, `manifest.webmanifest`: Testversion als App, ohne Server
 
 Tests: `npm test`. Oberfläche ohne Server ansehen: `python3 -m http.server` in `public` starten.
 Mit Server: `npx wrangler dev --var SETUP_CODE:einrichten`.

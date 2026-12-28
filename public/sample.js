@@ -8,7 +8,7 @@ export function sampleData(now = Date.now()) {
     ['Kita Sonnenschein', 'Kita', 'Tour 1', 'Ahornweg 4'], ['Seniorenhaus Am Park', 'Pflege', 'Tour 2', 'Parkstraße 18'], ['Grundschule Lindental', 'Schule', 'Tour 1', 'Schulgasse 2'],
   ].map(([name, kind, tour, address], i) => ({ id: id('k', i + 1), no: `K-${101 + i}`, name, kind, tour, address, contact: '', phone: '', notes: '', parentId: '', returnDays: null, active: true }));
   let assets = [], c = 0;
-  const add = (type, cust, count) => { for (let i = 0; i < count; i++) assets.push({ id: id('b', ++c), ...C.newAsset({ no: 'B-' + String(c).padStart(4, '0'), typeId: id('t', type), custId: cust ? id('k', cust) : null, now: now - 40 * D }) }); };
+  const add = (type, cust, count) => { for (let i = 0; i < count; i++) assets.push({ id: id('b', ++c), ...C.newAsset({ no: 'B-' + String(c).padStart(4, '0'), typeId: id('t', type), custId: cust ? id('k', cust) : null, now: now - 40 * D }), tokens: [`A.BEISPIEL${c}`] }); }; // feste Codes: auf jedem Gerät gleich
   for (const k of [1, 2, 3]) { add(1, k, 10); add(2, k, 7); add(3, k, 4); add(4, k, 7); }
   add(1, 0, 4);
   const settings = { returnDays: 3 };

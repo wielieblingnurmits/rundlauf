@@ -1,6 +1,7 @@
 import * as C from './core.js';
 import * as S from './store.js';
 import { host, findHost } from './host.js';
+import * as device from './device.js';
 import { lib, qrSvg, assetSheet } from './labels.js';
 import { sampleData } from './sample.js';
 
@@ -175,7 +176,7 @@ const FORMS = {
 // ---- Fotos: verkleinert als eigene Datei gespeichert, im Behälter steht nur die Kennung
 let pictures = null, shots = []; // shots: ausgewählte Fotos im offenen Formular { blob, url, id }
 const MAX_SHOTS = 6;
-const picSrc = (id) => (/^[\w-]{8,80}$/.test(id) ? (host?.photo?.(id) || '/_blob/' + id) : String(id).startsWith('blob:') ? id : '');
+const picSrc = (id) => (device.photos.get(id) || (/^[\w-]{8,80}$/.test(id) ? (host?.photo?.(id) || '/_blob/' + id) : String(id).startsWith('blob:') ? id : ''));
 const drawShots = () => { const l = $('#shots-list'); if (l) l.innerHTML = shots.map((s, i) => `<span><img src="${esc(s.url)}" alt="Foto ${i + 1}"><button type="button" data-act="shot-del" data-i="${i}" aria-label="Foto ${i + 1} entfernen">✕</button></span>`).join(''); };
 const formError = (t) => { const e = $('#dlg .err'); if (e) { e.textContent = t; e.hidden = !t; } };
 async function addShots(files) {
@@ -192,7 +193,7 @@ async function addShots(files) {
   }
 }
 async function storeShot(s) {
-  if (!pictures) return URL.createObjectURL(s.blob); // Vorschau: nur im Arbeitsspeicher
+  if (!pictures) return device.keepPhoto(s.blob);
   for (let i = 0; ; i++) {
     try { return (await pictures.upload(s.blob, { type: 'image/jpeg' })).id; }
     catch (e) {
@@ -456,7 +457,7 @@ const ACTS = {
   give: (d) => { const a = scan.asset; if (!a) return; scan.asset = null; Object.assign(scan, { mode: 'aus', cust: d.id, since: Date.now() }); location.hash = 'ausgeben-' + d.id; queueScan((ctx) => { ctx.asset = a; return issue(a, d.id, ctx); }); },
   damage: (d) => openForm('damage', d.id), picture: (d) => openForm('picture', d.src),
   'shot-del': (d) => { const [s] = shots.splice(Number(d.i), 1); if (s) URL.revokeObjectURL(s.url); drawShots(); },
-  'damage-del': (d) => { const at = Number(d.at), x = S.by('assets', d.id)?.damages?.find((y) => y.at === at); if (x) confirmBox({ title: 'Schadenseintrag löschen?', text: x.photos.length ? 'Text und Fotos werden endgültig gelöscht.' : 'Der Text wird endgültig gelöscht.', label: 'Löschen', run: async () => { await S.change('assets', d.id, (a) => C.dropReport(a, at)); toast('Eintrag gelöscht.'); for (const p of x.photos) pictures?.delete(p).catch((e) => console.warn('Foto nicht gelöscht', e.code)); } }); },
+  'damage-del': (d) => { const at = Number(d.at), x = S.by('assets', d.id)?.damages?.find((y) => y.at === at); if (x) confirmBox({ title: 'Schadenseintrag löschen?', text: x.photos.length ? 'Text und Fotos werden endgültig gelöscht.' : 'Der Text wird endgültig gelöscht.', label: 'Löschen', run: async () => { await S.change('assets', d.id, (a) => C.dropReport(a, at)); toast('Eintrag gelöscht.'); for (const p of x.photos) (pictures || { delete: device.dropPhoto }).delete(p).catch((e) => console.warn('Foto nicht gelöscht', e.code)); } }); },
   'issue-one': (d) => { const a = S.by('assets', d.id); location.hash = 'scannen'; setTimeout(() => onScan(a.no)); },
   assign: (d) => openForm('assign', d.ids.split(',')), 'asset-labels': (d) => labelAssets(d.ids.split(',')),
   'list-labels': () => labelAssets(assetFilter().map((a) => a.id)), 'list-assign': () => openForm('assign', assetFilter().map((a) => a.id)),
@@ -504,7 +505,7 @@ function onData() {
   if (queued) return; queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    const n = $('#notice'), t = S.status.message || (S.status.mode === 'vorschau' ? 'Vorschau mit Beispieldaten. Änderungen werden hier nicht gespeichert.' : Object.values(D).flat().some((x) => x.id.startsWith('bsp-')) ? `Du siehst Beispieldaten.${driver() ? '' : ' Entfernen kannst du sie in den Einstellungen.'}` : '');
+    const n = $('#notice'), t = S.status.message || (S.status.mode === 'vorschau' ? device.works() ? 'Testversion. Deine Eingaben bleiben nur auf diesem Gerät.' : 'Vorschau mit Beispieldaten. Änderungen werden hier nicht gespeichert.' : Object.values(D).flat().some((x) => x.id.startsWith('bsp-')) ? `Du siehst Beispieldaten.${driver() ? '' : ' Entfernen kannst du sie in den Einstellungen.'}` : '');
     n.textContent = t; n.hidden = !t; n.className = S.status.message ? '' : 'quiet';
     if (mode !== S.status.mode) { mode = S.status.mode; route(); } else refresh();
   });
@@ -523,4 +524,6 @@ async function boot(state = {}) {
   host?.use('downloads').then((d) => { downloads = d; });
 }
 window.claude?.hot?.snapshot?.(() => ({ scan: { mode: scan.mode, cust: scan.cust }, form: form && !['reason', 'confirm', 'picture', 'password', 'user'].includes(form.key) ? { key: form.key, arg: form.arg, values: [...new FormData($('#dlg form'))] } : null }));
+// Als App auf dem Handy: startet auch ohne Internet
+if (!window.claude && isSecureContext) navigator.serviceWorker?.register('sw.js').catch((e) => console.warn(e.message));
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data ?? {});
