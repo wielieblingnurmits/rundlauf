@@ -1,1 +1,1 @@
-{ "name": "rundlauf", "version": "0.2.0", "private": true, "type": "module", "scripts": { "test": "node --test test/core.test.js test/server.test.js" } }
+{ "name": "rundlauf", "version": "0.2.0", "private": true, "type": "module", "scripts": { "test": "node --test test/core.test.js test/server.test.js test/lang.test.js" } }
