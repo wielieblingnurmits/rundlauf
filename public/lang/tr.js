@@ -431,4 +431,5 @@ export default {
   "{0} zu klären": "{0} ilgi bekliyor",
   "Alle anzeigen": "Tümünü göster",
   "Unvollständig": "Eksik",
+  "Bisher zugeordnet": "Şu anki atama",
 };

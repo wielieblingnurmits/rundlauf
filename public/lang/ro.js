@@ -431,4 +431,5 @@ export default {
   "{0} zu klären": "de clarificat: {0}",
   "Alle anzeigen": "Arată toate",
   "Unvollständig": "Incomplet",
+  "Bisher zugeordnet": "Atribuite până acum la",
 };

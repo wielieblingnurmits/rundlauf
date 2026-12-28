@@ -431,4 +431,5 @@ export default {
   "{0} zu klären": "بحاجة إلى متابعة: {0}",
   "Alle anzeigen": "عرض الكل",
   "Unvollständig": "غير مكتمل",
+  "Bisher zugeordnet": "مخصّصة حاليًا لـ",
 };
