@@ -94,7 +94,7 @@ function openForm(key, arg, restore) {
   if (!d.open) d.showModal();
 }
 const closeForm = () => { form = null; $('#dlg').close(); };
-$('#dlg').addEventListener('close', () => { form = null; });
+$('#dlg').addEventListener('close', () => { form = null; autoCamera(); });
 $('#dlg').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!form || form.busy) return;
@@ -311,10 +311,10 @@ function scanPage(mode, custId) {
   const tab = (m, h, l) => `<a href="#${h}-${esc(custId)}"${m === mode ? ' aria-current="page"' : ''}>${l}</a>`;
   const top = driver() ? `<a class="back" href="#fahrer">Zurück zur Tour</a><h1 style="margin:6px 0 ${c.address ? 2 : 20}px">${esc(c.name)}</h1>${c.address ? `<p class="sub" style="margin-bottom:20px">${esc(c.address)}</p>` : ''}${c.notes ? `<p class="hint">${esc(c.notes)}</p>` : ''}` : '';
   return { head: `${top || `<div class="head"><h1>${mode ? `<a href="#kunde-${esc(custId)}">${esc(c.name)}</a>` : 'Scannen'}</h1>${mode ? `<div class="seg">${tab('aus', 'ausgeben', 'Ausgeben')}${tab('ein', 'zuruecknehmen', 'Zurücknehmen')}</div>` : ''}</div>`}
-    <div class="scan"><section class="box"><h2 id="scan-hint">${{ aus: 'Behälter ausgeben', ein: driver() ? 'Behälter abholen' : 'Behälter zurücknehmen', laden: 'Behälter laden' }[mode] || 'Behälter scannen'}</h2><form id="scan-form"><input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" placeholder="Nummer" aria-label="Code oder Nummer"><button>Buchen</button></form><div class="acts">${btn('camera', 'Kamera')}<label class="btn light">Foto aufnehmen<input type="file" id="photo" accept="image/*" capture="environment" hidden></label></div>
+    <div class="scan"><section class="box"><h2 id="scan-hint">${{ aus: 'Behälter ausgeben', ein: driver() ? 'Behälter abholen' : 'Behälter zurücknehmen', laden: 'Behälter laden' }[mode] || 'Behälter scannen'}</h2><form id="scan-form"><input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" placeholder="Nummer eintippen" aria-label="Code oder Nummer"><button>Buchen</button></form><div class="acts">${btn('camera', 'Kamera')}<label class="btn light">Foto aufnehmen<input type="file" id="photo" accept="image/*" capture="environment" hidden></label></div>
       ${['aus', 'laden'].includes(mode) ? '' : '<label class="chk"><input type="checkbox" id="dmg">Behälter ist beschädigt</label>'}
       <video id="video" playsinline muted hidden></video><div id="res" aria-live="assertive"></div></section><section id="body"></section></div>`,
-    ready: () => { drawScan(); $('#code').focus({ preventScroll: true }); }, body: scanSide };
+    ready: () => { drawScan(); focusCode(); autoCamera(); }, body: scanSide };
 }
 const gone = () => empty('Nicht gefunden', 'Dieser Eintrag ist nicht vorhanden oder wurde entfernt.', `<a class="btn" href="#${driver() ? 'fahrer' : 'uebersicht'}">${driver() ? 'Zur Tour' : 'Zur Übersicht'}</a>`);
 const val = (q) => $(q)?.value || '';
@@ -414,19 +414,34 @@ async function takeBack(a, o) {
 
 // Kamera und Foto
 let stream = null, lastCode = '', lastAt = 0;
-function stopCamera() { stream?.getTracks().forEach((t) => t.stop()); stream = null; const v = $('#video'); if (v) { v.hidden = true; v.srcObject = null; } const b = $('[data-act=camera]'); if (b) b.textContent = 'Kamera'; }
+let starting = false, cameraOff = false; // cameraOff: selbst ausgeschaltet oder nicht erlaubt, dann nicht von allein wieder starten
+const touch = matchMedia('(pointer: coarse)').matches;
+const focusCode = () => { if (!touch) $('#code')?.focus({ preventScroll: true }); }; // am Handy würde sonst die Tastatur aufgehen
+function showCamera(on) { const v = $('#video'); if (!v) return; v.hidden = !on; v.closest('.box').classList.toggle('live', on); $('[data-act=camera]').textContent = on ? 'Kamera aus' : 'Kamera'; }
+function stopCamera() { stream?.getTracks().forEach((t) => t.stop()); stream = null; if ($('#video')) $('#video').srcObject = null; showCamera(false); }
+// Am Handy geht die Kamera beim Öffnen einer Scan-Seite von allein an.
+const autoCamera = () => { if ((touch || stream) && !cameraOff && $('#video') && !document.hidden && !$('#dlg').open) startCamera(); };
 function decode(src, w, h) { const k = Math.min(1, 900 / Math.max(w, h)), c = document.createElement('canvas'); c.width = w * k; c.height = h * k; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(src, 0, 0, c.width, c.height); const i = x.getImageData(0, 0, c.width, c.height); return window.jsQR(i.data, c.width, c.height)?.data; }
-async function camera() {
-  if (stream) return stopCamera();
+function camera() { if (stream || starting) { cameraOff = true; return stopCamera(); } cameraOff = false; return startCamera(); }
+async function startCamera() {
+  showCamera(true);
+  if (starting) return;
   try {
-    if (!navigator.mediaDevices?.getUserMedia) throw new Error('none');
-    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-    await lib('jsqr@1.4.0/dist/jsQR.js');
-    const v = $('#video'); if (!v) return s.getTracks().forEach((t) => t.stop());
-    stream = s; v.srcObject = s; v.hidden = false; await v.play(); $('[data-act=camera]').textContent = 'Kamera aus';
-    const loop = () => { if (stream !== s) return; if (v.videoWidth) { const c = decode(v, v.videoWidth, v.videoHeight); if (c) { const now = Date.now(); if (c !== lastCode || now - lastAt > 4000) onScan(c); lastCode = c; lastAt = now; } } setTimeout(loop, 160); };
+    if (!stream) {
+      starting = true;
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('none');
+      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      try { await lib('jsqr@1.4.0/dist/jsQR.js'); } catch (e) { s.getTracks().forEach((t) => t.stop()); throw e; }
+      if (!$('#video') || document.hidden || cameraOff) { s.getTracks().forEach((t) => t.stop()); return; } // inzwischen woanders
+      stream = s; s.getVideoTracks()[0].onended = () => { if (stream === s) stopCamera(); };
+    }
+    // Beim Wechsel zwischen Scan-Seiten läuft dieselbe Kamera weiter, ohne neu zu fragen.
+    const s = stream, v = $('#video'); v.srcObject = s; showCamera(true);
+    await v.play().catch((e) => { if (v.isConnected && stream === s) throw e; });
+    const loop = () => { if (stream !== s || !v.isConnected) return; if (v.videoWidth && !$('#dlg').open) { const c = decode(v, v.videoWidth, v.videoHeight); if (c) { const now = Date.now(); if (c !== lastCode || now - lastAt > 4000) onScan(c); lastCode = c; lastAt = now; } } setTimeout(loop, 160); };
     loop();
-  } catch (e) { stopCamera(); toast(e.name === 'NotFoundError' ? 'Keine Kamera gefunden. Du kannst die Nummer eintippen.' : 'Die Kamera ist hier nicht verfügbar. Nimm stattdessen ein Foto auf oder tippe die Nummer ein.'); }
+  } catch (e) { cameraOff = true; stopCamera(); toast(e.name === 'NotFoundError' ? 'Keine Kamera gefunden. Du kannst die Nummer eintippen.' : e.name === 'NotAllowedError' ? 'Die Kamera ist nicht freigegeben. Erlaube sie in den Einstellungen deines Handys oder tippe die Nummer ein.' : 'Die Kamera ist hier nicht verfügbar. Nimm stattdessen ein Foto auf oder tippe die Nummer ein.'); }
+  finally { starting = false; }
 }
 async function photo(file) { if (!file) return; await guard(async () => { await lib('jsqr@1.4.0/dist/jsQR.js'); const img = await createImageBitmap(file), c = decode(img, img.width, img.height); if (!c) throw new C.RuleError('FOTO', 'Auf dem Foto wurde kein QR-Code erkannt. Bitte näher heran und gerade halten.'); await onScan(c); }); }
 
@@ -448,7 +463,7 @@ const ACTS = {
   tour: (d) => { tour = d.tour; keep('tour', tour); refresh(); },
   go: (d) => { location.hash = d.to; },
   filter: (d) => { wantState = d.state; if (location.hash === '#behaelter') route(); else location.hash = 'behaelter'; },
-  drop: () => { scan.asset = null; scan.res = null; drawScan(); refresh(); $('#code').focus({ preventScroll: true }); },
+  drop: () => { scan.asset = null; scan.res = null; drawScan(); refresh(); focusCode(); },
   'undo-scan': (d) => { const x = scan.done.find((y) => y.n === Number(d.n)); if (x && !x.undone) queueScan(async (ctx) => { ctx.asset = S.by('assets', x.id); const a = await S.change('assets', x.id, (y) => C.undo(y, x.before, x.after)); x.undone = true; scan.asset = null; scan.res = { ok: true, title: a.no, text: `Rückgängig gemacht. Jetzt wieder: ${C.STATES[a.state]}.` }; }); },
   pick: (d) => onScan(d.code), camera,
   foreign: () => { const f = scan.retry; if (f) ask({ title: `${f.asset.no} trotzdem ausgeben`, text: `Er geht an ${name('customers', f.cust)}. Die feste Zuordnung bleibt bestehen.`, label: 'Ausgeben', run: (reason) => queueScan((ctx) => { ctx.asset = f.asset; return issue(f.asset, f.cust, ctx, reason); }) }); },
@@ -474,7 +489,7 @@ const DRIVER_ACTS = ['close', 'logout', 'form', 'settings', 'view', 'tour', 'cam
 document.addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (!el || (driver() && !DRIVER_ACTS.includes(el.dataset.act))) return; if (el.tagName === 'A') e.preventDefault(); ACTS[el.dataset.act]?.(el.dataset, el); });
 document.addEventListener('input', (e) => { if (['q', 's', 'k'].includes(e.target.id)) refresh(); });
 document.addEventListener('change', (e) => { if (['shot', 'shots'].includes(e.target.id)) { addShots([...e.target.files]); e.target.value = ''; } if (e.target.id === 'photo') { photo(e.target.files[0]); e.target.value = ''; } });
-document.addEventListener('submit', (e) => { if (e.target.id !== 'scan-form') return; e.preventDefault(); const c = $('#code').value; $('#code').value = ''; $('#code').focus(); onScan(c); });
+document.addEventListener('submit', (e) => { if (e.target.id !== 'scan-form') return; e.preventDefault(); const c = $('#code').value; $('#code').value = ''; if (touch) $('#code').blur(); else focusCode(); onScan(c); });
 
 // ---- Navigation und Zeichnen
 const ICON = { uebersicht: '<path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z"/>', lieferungen: '<path d="M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4M17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4"/>', raus: '<path d="M12 15V4M7 9l5-5 5 5M5 14v6h14v-6"/>', rein: '<path d="M12 4v11M7 10l5 5 5-5M5 14v6h14v-6"/>', scannen: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16"/>', behaelter: '<path d="M5 9h14l-1.5 11h-11zM3 5h18v4H3z"/>', kunden: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 0 1 0 8M19 15c2 1 3 3 3 6"/>' };
@@ -485,7 +500,7 @@ function route() {
   if (!PAGES[key]) key = 'uebersicht';
   const out = driver(); if (out !== ['fahrer', 'laden', 'abholen'].includes(key)) key = out ? 'fahrer' : 'uebersicht';
   const wait = S.status.mode === 'laden' || !role.known; document.body.classList.toggle('driver', out && role.known);
-  stopCamera(); page = wait ? null : PAGES[key](id); last = '';
+  page = wait ? null : PAGES[key](id); last = ''; if (page?.body !== scanSide) stopCamera();
   const at = { lieferung: 'lieferungen', kunde: 'kunden', ausgeben: 'scannen', zuruecknehmen: 'scannen', waehlen: 'scannen' }[key] || key;
   $('#nav').innerHTML = (out ? [] : NAV).map(([k, n, c = '']) => `<a class="${c}" href="#${k}"${k === at ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k] || ''}</svg>${n}</a>`).join('');
   $('#main').innerHTML = wait ? '<p class="wait">Daten werden geladen …</p>' : key === 'uebersicht' ? '<div id="body"></div>' : page.body === scanSide ? `<div class="wrap">${page.head}</div>` : `<div class="wrap">${page.head || ''}<div id="body"></div></div>`;
@@ -511,7 +526,7 @@ function onData() {
   });
 }
 addEventListener('hashchange', () => { if (!document.body.classList.contains('gate')) route(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); else refresh(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); else { refresh(); autoCamera(); } });
 
 let pending = null;
 async function boot(state = {}) {
