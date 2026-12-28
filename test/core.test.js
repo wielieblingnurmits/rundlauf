@@ -87,6 +87,9 @@ test('Schaden: Text oder Foto nötig, sperrt, nimmt vom Kunden zurück, ergänzb
   const m = C.report(k, { text: 'Deckel fehlt', now: Date.now() + 5 }); assert.equal(m.damages.length, 2); assert.equal(m.trips.length, 1);
   const r = C.repair(m, 'neu'); assert.equal(r.state, 'frei'); assert.ok(r.damages.every((d) => d.doneAt));
   const d = C.dropReport(m, m.damages[0].at); assert.deepEqual(d.damages.map((x) => x.text), ['Deckel fehlt']); assert.equal(d.state, 'gesperrt'); assert.ok(!JSON.stringify(d).includes('Riss'));
+  // Deckel fehlt: gesperrt, aber nicht als beschädigt gezeigt
+  const lid = C.report(give(asset()), { lid: true }); assert.equal(lid.state, 'gesperrt'); assert.equal(C.trip(lid).end, 'zurueck'); assert.equal(C.statusOf(lid), 'Deckel fehlt'); assert.equal(lid.log.at(-1).what, 'Ohne Deckel zurückgenommen');
+  assert.equal(C.statusOf(C.report(lid, { text: 'Riss' })), 'Beschädigt'); assert.equal(C.statusOf(C.repair(lid, 'neuer Deckel')), 'Im Lager');
   assert.throws(() => C.report(C.lose(give(asset()), 'weg'), { text: 'x' }), code('STATUS'));
 });
 test('Beladen: zählt auf Vollständigkeit, nichts doppelt, nichts Fremdes', () => {

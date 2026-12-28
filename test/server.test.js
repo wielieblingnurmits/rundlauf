@@ -78,7 +78,7 @@ test('Fahrer: laden, zurücknehmen, Schaden, Rückgängig; alles andere lehnt de
   await not((x) => { const n = C.giveBack(x); n.log[0].what = 'anders'; return n; }); await not((x) => { const n = C.giveBack(x); n.no = 'B-2'; return n; }); await not((x) => x);
   await not((x) => { const n = C.report(x, { text: 'x' }); n.damages[0].at = '"><img src=x>'; return n; }); await not((x) => C.report(x, { photos: ['../x'] }));
   const [, n3] = await ok((x) => C.report(x, { text: 'Riss', photos: [photo] })); assert.equal(n3.state, 'gesperrt');
-  await ok((x) => C.report(x, { text: 'Deckel' })); await not((x) => C.repair(x, 'geht')); await not((x) => C.retire(x, 'weg')); await not((x) => C.dropReport(x, x.damages[0].at));
+  await ok((x) => C.report(x, { lid: true })); await not((x) => { const n = C.report(x, { lid: true }); n.damages.at(-1).lid = 'x'; return n; }); await not((x) => C.repair(x, 'geht')); await not((x) => C.retire(x, 'weg')); await not((x) => C.dropReport(x, x.damages[0].at));
   await office('PUT', P, { doc: C.repair(await get(), 'heil') }); await not((x) => C.issue(x, { custId: 'a', customers }));
   await not((x) => { const n = structuredClone(x), t = n.trips[0]; delete t.end; delete t.endAt; n.state = 'kunde'; n.log.push({ at: 1, what: 'x' }); return n; });
   assert.equal((await driver('PUT', 'docs/assets/neu', { doc: C.newAsset({ no: 'B-9', typeId: 't' }) })).status, 403);

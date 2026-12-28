@@ -422,4 +422,13 @@ export default {
   "Das gibt es hier nicht.": "Aceasta nu există aici.",
   "und {0} weitere": "și încă {0}",
   "Oder scanne einfach einen Behälter. Rundlauf erkennt, ob er zurückkommt oder ausgegeben wird.": "Sau scanează direct un recipient. Rundlauf recunoaște dacă se întoarce sau este predat.",
+  "Deckel fehlt": "Capac lipsă",
+  "Ohne Deckel zurück": "Returnat fără capac",
+  "Ohne Deckel zurückgenommen": "Preluat înapoi fără capac",
+  "Deckel fehlt, gesperrt": "Capac lipsă, blocat",
+  "Deckel fehlt. Der Behälter ist gesperrt, bis er wieder freigegeben wird.": "Capac lipsă. Recipientul este blocat până când este repus în uz.",
+  "Zu klären": "De clarificat",
+  "{0} zu klären": "de clarificat: {0}",
+  "Alle anzeigen": "Arată toate",
+  "Unvollständig": "Incomplet",
 };

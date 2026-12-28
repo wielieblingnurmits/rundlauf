@@ -422,4 +422,13 @@ export default {
   "Das gibt es hier nicht.": "هذا غير موجود هنا.",
   "und {0} weitere": "و{0} أخرى",
   "Oder scanne einfach einen Behälter. Rundlauf erkennt, ob er zurückkommt oder ausgegeben wird.": "أو امسح أي حاوية مباشرة. يتعرّف Rundlauf على ما إذا كانت عائدة أم سيتم تسليمها.",
+  "Deckel fehlt": "الغطاء مفقود",
+  "Ohne Deckel zurück": "عادت بدون غطاء",
+  "Ohne Deckel zurückgenommen": "تم الاسترجاع بدون غطاء",
+  "Deckel fehlt, gesperrt": "الغطاء مفقود، تم الحظر",
+  "Deckel fehlt. Der Behälter ist gesperrt, bis er wieder freigegeben wird.": "الغطاء مفقود. الحاوية محظورة إلى أن تتم إعادة إتاحتها.",
+  "Zu klären": "بحاجة إلى متابعة",
+  "{0} zu klären": "بحاجة إلى متابعة: {0}",
+  "Alle anzeigen": "عرض الكل",
+  "Unvollständig": "غير مكتمل",
 };

@@ -81,7 +81,7 @@ export function driverMay(old, next, who) {
   // Schäden: höchstens ein neuer Eintrag
   const was = old.damages || [], now = next.damages || [], d = now.length > was.length ? now.at(-1) : null;
   if (!Array.isArray(now) || now.length > was.length + 1 || !equal(now.slice(0, was.length), was) || now.length < was.length) return false;
-  if (d && !(only(d, ['at', 'text', 'photos', 'custId']) && time(d.at) && words(d.text, 500) && Array.isArray(d.photos) && d.photos.length <= 6 && d.photos.every((p) => /^[0-9a-f]{32}$/.test(p)) && (d.custId ?? null) === (old.trips.at(-1)?.custId ?? null) && next.state === 'gesperrt')) return false;
+  if (d && !(only(d, ['at', 'text', 'photos', 'custId', 'lid']) && (d.lid === undefined || d.lid === true) && time(d.at) && words(d.text, 500) && Array.isArray(d.photos) && d.photos.length <= 6 && d.photos.every((p) => /^[0-9a-f]{32}$/.test(p)) && (d.custId ?? null) === (old.trips.at(-1)?.custId ?? null) && next.state === 'gesperrt')) return false;
   // Umläufe: keine neuen, nur Laden und Rückgabe am letzten
   if (next.trips.length !== old.trips.length || !equal(next.trips.slice(0, -1), old.trips.slice(0, -1))) return false;
   const a = old.trips.at(-1), b = next.trips.at(-1), marks = ['loadedAt', 'end', 'endAt'];

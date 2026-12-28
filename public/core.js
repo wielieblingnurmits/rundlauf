@@ -111,13 +111,20 @@ export function repair(a, reason, now = Date.now()) {
 }
 // Schaden mit Text und Fotos festhalten. Ein noch nutzbarer Behälter wird dabei gesperrt,
 // einer beim Kunden zugleich zurückgenommen.
-export function report(a, { text = '', photos = [], now = Date.now() }) {
+export function report(a, { text = '', photos = [], lid = false, now = Date.now() }) { // lid: Deckel fehlt
   text = text.trim();
-  if (!text && !photos.length) fail('PFLICHT', 'Bitte ein Foto machen oder den Schaden kurz beschreiben.');
+  if (!text && !photos.length && !lid) fail('PFLICHT', 'Bitte ein Foto machen oder den Schaden kurz beschreiben.');
   const what = 'Schaden festgehalten', n = a.state === 'kunde' ? giveBack(a, { damaged: true, now }) : a.state === 'frei' ? step(a, ['frei'], 'gesperrt', 'Als beschädigt gesperrt', {}, now) : step(a, ['gesperrt'], 'gesperrt', what, {}, now);
+  if (lid && !text && !photos.length) n.log.at(-1).what = a.state === 'kunde' ? 'Ohne Deckel zurückgenommen' : 'Deckel fehlt, gesperrt';
   if (text) n.log.at(-1).reason = text;
-  n.damages = [...(n.damages || []), { at: now, text, photos, custId: trip(n)?.custId || null }];
+  n.damages = [...(n.damages || []), { at: now, text, photos, custId: trip(n)?.custId || null, ...(lid ? { lid: true } : {}) }];
   return n;
+}
+export const openReports = (a) => (a.damages || []).filter((d) => !d.doneAt);
+// Fehlt nur der Deckel, soll der Behälter nicht als beschädigt erscheinen.
+export function statusOf(a) {
+  const l = openReports(a);
+  return a.state === 'gesperrt' && l.length && l.every((d) => d.lid && !d.text && !d.photos.length) ? 'Deckel fehlt' : STATES[a.state];
 }
 export function dropReport(a, at, now = Date.now()) {
   const n = copy(a);
