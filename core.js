@@ -93,6 +93,16 @@ export function giveBack(a, { damaged = false, custIds, now = Date.now() } = {})
   Object.assign(trip(n), { end: 'zurueck', endAt: now });
   return n;
 }
+// Der Fahrer prüft beim Beladen, ob alles dabei ist, was der Kunde bekommt. d: die Lieferung
+export function loadUp(a, d, { customers, now = Date.now() }) {
+  const t = openTrip(a);
+  if (!t) fail('NICHT_DABEI', `${a.no} gehört nicht zu dieser Lieferung. Bitte im Betrieb nachfragen.`);
+  if (t.custId !== d.custId || day(t.outAt) !== d.date) fail('NICHT_DABEI', `${a.no} gehört nicht zu dieser Lieferung, sondern zu ${nameOf(customers, t.custId)}.`);
+  if (t.loadedAt) fail('SCHON_GELADEN', `${a.no} ist schon geladen. Es ist nichts doppelt passiert.`);
+  const n = step(a, ['kunde'], 'kunde', 'Vom Fahrer geladen', {}, now);
+  trip(n).loadedAt = now;
+  return n;
+}
 export const damage = (a, reason, now) => step(a, ['frei'], 'gesperrt', 'Als beschädigt gesperrt', { reason: need(reason) }, now);
 export function repair(a, reason, now = Date.now()) {
   const n = step(a, ['gesperrt'], 'frei', 'Wieder freigegeben', { reason: need(reason) }, now);
@@ -157,6 +167,14 @@ export function replaceCode(a, reason, now = Date.now()) {
 }
 
 // ---- Lieferungen: gleicher Kunde, gleicher Tag
+const tally = (d) => {
+  const open = d.items.filter((x) => !x.t.end), back = d.items.filter((x) => x.t.end === 'zurueck');
+  return { ...d, out: d.items.length, open: open.map((x) => x.a), back: back.length, lost: d.items.length - open.length - back.length, loaded: d.items.filter((x) => x.t.loadedAt).length, due: open.map((x) => x.t.due).sort()[0] || null };
+};
+// Noch zu beladen: offene, ungeladene Behälter aus Lieferungen von heute oder gestern.
+export const toLoad = (d, today = day()) => (d.date >= addDays(today, -1) ? d.items.filter((x) => !x.t.end && !x.t.loadedAt).map((x) => x.a) : []);
+// Was beim Kunden wirklich angekommen ist: Wurde beim Beladen gescannt, zählt nur das Geladene.
+export const delivered = (d) => (d.loaded ? tally({ ...d, items: d.items.filter((x) => x.t.loadedAt || x.t.end) }) : d);
 export function deliveries(assets) {
   const map = new Map();
   for (const a of assets) for (const t of a.trips) {
@@ -165,10 +183,7 @@ export function deliveries(assets) {
     if (!map.has(id)) map.set(id, { id, custId: t.custId, date, items: [] });
     map.get(id).items.push({ a, t });
   }
-  return [...map.values()].map((d) => {
-    const open = d.items.filter((x) => !x.t.end), back = d.items.filter((x) => x.t.end === 'zurueck');
-    return { ...d, out: d.items.length, open: open.map((x) => x.a), back: back.length, lost: d.items.length - open.length - back.length, due: open.map((x) => x.t.due).sort()[0] || null };
-  }).sort((a, b) => (a.date === b.date ? (a.id < b.id ? -1 : 1) : a.date < b.date ? 1 : -1));
+  return [...map.values()].map(tally).sort((a, b) => (a.date === b.date ? (a.id < b.id ? -1 : 1) : a.date < b.date ? 1 : -1));
 }
 
 // ---- Auswertung

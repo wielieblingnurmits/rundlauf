@@ -21,6 +21,7 @@ export function sampleData(now = Date.now()) {
   const out = at(1), stay = [...out.filter((a) => a.typeId === id('t', 1)).slice(0, 2), ...out.filter((a) => a.typeId === id('t', 4)).slice(0, 2)];
   out.filter((a) => !stay.includes(a)).forEach((a, i) => put(a, (x) => (i ? C.giveBack(x, { now: now - 3 * D }) : C.report(x, { text: 'Ecke eingedrückt, Deckel schließt nicht mehr dicht.', now: now - 3 * D }))));
   send(2, [[1, 5], [2, 3], [3, 2]], now - D);
+  at(2).forEach((a) => put(a, (x) => C.loadUp(x, { custId: id('k', 2), date: C.day(now - D) }, { customers, now: now - D + H })));
   at(2).slice(0, 3).forEach((a) => put(a, (x) => C.giveBack(x, { now: now - 2 * H })));
   send(3, [[1, 7]], now - 60e3);
   return { types, customers, assets };

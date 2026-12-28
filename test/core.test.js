@@ -89,3 +89,13 @@ test('Schaden: Text oder Foto nötig, sperrt, nimmt vom Kunden zurück, ergänzb
   const d = C.dropReport(m, m.damages[0].at); assert.deepEqual(d.damages.map((x) => x.text), ['Deckel fehlt']); assert.equal(d.state, 'gesperrt'); assert.ok(!JSON.stringify(d).includes('Riss'));
   assert.throws(() => C.report(C.lose(give(asset()), 'weg'), { text: 'x' }), code('STATUS'));
 });
+test('Beladen: zählt auf Vollständigkeit, nichts doppelt, nichts Fremdes', () => {
+  const now = Date.now(); let as = ['B-1', 'B-2', 'B-3'].map((n) => give(asset(n), { now })); const D = () => C.deliveries(as)[0], put = (i) => { as[i] = { id: as[i].id, ...C.loadUp(as[i], D(), { customers }) }; };
+  assert.equal(C.toLoad(D()).length, 3); put(0); put(1); assert.equal(D().loaded, 2); assert.equal(C.toLoad(D()).length, 1);
+  assert.throws(() => put(0), code('SCHON_GELADEN')); assert.throws(() => C.loadUp(asset('B-9'), D(), { customers }), code('NICHT_DABEI'));
+  assert.throws(() => C.loadUp(give(asset('B-8', null), { custId: 'b' }), D(), { customers }), code('NICHT_DABEI'));
+  assert.equal(C.delivered(D()).out, 2); as[0] = C.giveBack(as[0]); as[1] = C.giveBack(as[1]); const x = C.delivered(D()); assert.equal(x.back, 2); assert.equal(x.open.length, 0); assert.equal(D().open.length, 1);
+});
+test('Ohne Beladescan zählt bei der Abholung alles; Altes steht nicht mehr zum Beladen an', () => {
+  const old = C.deliveries([give(asset(), { now: Date.now() - 5 * DAY })])[0]; assert.equal(C.toLoad(old).length, 0); assert.equal(C.delivered(old).out, 1);
+});

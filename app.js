@@ -26,6 +26,18 @@ const custAvatar = (id) => avatar(id, name('customers', id));
 const boxIcon = (a) => `<span class="ava" style="--a:color-mix(in srgb,var(--c-${GROUP[a.state]}) 45%,#fff)">${svg(ICON.behaelter)}</span>`;
 const mini = (n, of, c) => `<span class="mini" style="--p:${of ? (n / of) * 100 : 0};--c:var(--c-${c})" aria-hidden="true">${n}</span>`;
 
+// ---- Rolle: Wer die Anwendung bearbeiten darf, arbeitet im Büro. Alle anderen sind Fahrer.
+const kept = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, keep = (k, v) => { try { localStorage.setItem(k, v); } catch { /* nicht verfügbar */ } };
+const role = { known: false, office: false, asDriver: kept('ansicht') === 'fahrer' };
+const driver = () => !role.office || role.asDriver;
+async function findRole() {
+  let done = false; const set = (office) => { role.office = office; role.known = true; route(); };
+  if (!window.claude?.use) return set(true); // Vorschau
+  const late = setTimeout(() => { if (!done) set(false); }, 10000);
+  const user = await window.claude.use('user').catch(() => null), office = (await user?.canEdit().catch(() => false)) ?? false;
+  done = true; clearTimeout(late); set(office);
+}
+
 // ---- Hinweise
 let toastTimer;
 function toast(text) { const p = document.createElement('p'); p.textContent = text; $('#toast').replaceChildren(p); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').replaceChildren(), 5000); }
@@ -36,6 +48,7 @@ const summary = (r, one, many, verb) => toast(`${count(r.done, one, many)} ${ver
 // ---- Dialoge
 let form = null; // { key, arg, submit }
 function openForm(key, arg, restore) {
+  if (driver() && !['damage', 'picture', 'driver'].includes(key)) return;
   const f = FORMS[key](arg);
   if (!f) return;
   form = { key, arg, submit: f.submit };
@@ -43,7 +56,7 @@ function openForm(key, arg, restore) {
   d.innerHTML = `<form method="dialog" novalidate><h2 id="dlg-title">${esc(f.title)}</h2>${f.body}<p class="err" role="alert" hidden></p><div class="foot">${f.extra || ''}<button type="button" data-act="close">${f.cancel || 'Abbrechen'}</button>${f.label ? `<button class="main" type="submit">${esc(f.label)}</button>` : ''}</div></form>`;
   f.ready?.(d, restore);
   if (restore) for (const [k, v] of restore) { const e = d.querySelector(`[name="${CSS.escape(k)}"]`); if (e) e.type === 'checkbox' ? (e.checked = true) : (e.value = v); }
-  d.className = ['reason', 'confirm', 'alias', 'type', 'assign', 'settings', 'damage'].includes(key) ? 'small' : '';
+  d.className = ['reason', 'confirm', 'alias', 'type', 'assign', 'settings', 'damage', 'driver'].includes(key) ? 'small' : '';
   if (!d.open) d.showModal();
 }
 const closeForm = () => { form = null; $('#dlg').close(); };
@@ -64,11 +77,12 @@ const L = (label, control, cls = '') => `<label class="${cls}">${label}${control
 
 
 const FORMS = {
+  driver: () => ({ title: 'Einstellungen', label: 'Speichern', body: `<label style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="sound"${sound ? ' checked' : ''} style="margin:0">Ton und Vibration beim Scannen</label>${role.office ? '<div class="acts" style="margin-top:20px"><button type="button" data-act="view" data-to="buero">Fahreransicht verlassen</button></div>' : ''}`, submit: (fd) => setSound(fd.has('sound')) }),
   reason: ({ title, text = '', label = 'Bestätigen', run }) => run && ({ title, label, body: `${text ? `<p style="margin-bottom:16px">${esc(text)}</p>` : ''}${L('Grund', '<input name="reason" maxlength="300" autocomplete="off">')}`, submit: (fd) => run(must(fd, 'reason', 'Grund')) }),
   damage: (id) => { const a = S.by('assets', id); if (!a) return null; shots.forEach((s) => URL.revokeObjectURL(s.url)); shots = [];
     const can = pictures || S.status.mode === 'vorschau', pick = (n, attrs, l) => `<label class="btn">${l}<input type="file" id="${n}" accept="image/*" ${attrs} hidden></label>`;
     return { title: `Schaden an ${a.no}`, label: 'Speichern', cancel: a.state === 'gesperrt' ? 'Später' : 'Abbrechen', body: `${{ frei: '<p class="sub gap">Der Behälter wird dabei gesperrt.</p>', kunde: '<p class="sub gap">Der Behälter wird dabei zurückgenommen und gesperrt.</p>' }[a.state] || ''}
-      ${can ? `<div class="acts">${pick('shot', 'capture="environment"', 'Foto aufnehmen')}${pick('shots', 'multiple', 'Bild auswählen')}</div><div class="shots" id="shots-list"></div>` : '<p class="sub gap">Fotos kann nur hinzufügen, wer diese Anwendung bearbeiten darf.</p>'}
+      ${can ? `<div class="acts">${pick('shot', 'capture="environment"', 'Foto aufnehmen')}${pick('shots', 'multiple', 'Bild auswählen')}</div><div class="shots" id="shots-list"></div>` : '<p class="sub gap">Fotos sind mit diesem Zugang gerade nicht möglich. Der Text reicht aus.</p>'}
       ${L('Was ist beschädigt?', '<textarea name="text" maxlength="500" placeholder="z. B. Ecke eingedrückt, Deckel fehlt"></textarea>')}`,
       submit: async (fd) => {
         const text = txt(fd, 'text'), mine = shots; if (!text && !mine.length) C.report(a, { text }); // meldet, was fehlt
@@ -110,8 +124,9 @@ const FORMS = {
   type: (id) => { const t = S.by('types', id) || {}; return { title: 'Behältertyp', label: 'Speichern', body: `<div class="f">${L('Name', `<input name="name" value="${esc(t.name)}">`)}${L('Rückgabe nach Tagen', `<input name="returnDays" inputmode="numeric" placeholder="Standard" value="${esc(t.returnDays)}">`)}</div>`, submit: async (fd) => { await S.save('types', id || C.uid(), { ...t, name: must(fd, 'name', 'Name'), returnDays: whole(fd, 'returnDays', 'Rückgabe nach Tagen') }); toast('Behältertyp gespeichert.'); } }; },
   settings: () => { const demo = Object.values(D).flat().some((x) => x.id.startsWith('bsp-')); return { title: 'Einstellungen', label: 'Speichern', body: `<div class="f">${L('Rückgabe nach Tagen <small>(wenn nichts anderes festgelegt ist)</small>', `<input name="returnDays" inputmode="numeric" value="${esc(S.settings().returnDays)}">`, 'w')}<label class="w" style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="sound"${sound ? ' checked' : ''} style="margin:0">Ton und Vibration beim Scannen</label></div>
       <h3 style="margin:22px 0 0">Behältertypen</h3><div class="chips">${D.types.map((t) => `<button type="button" data-act="form" data-form="type" data-arg="${esc(t.id)}">${esc(t.name)}</button>`).join('')}<button type="button" data-act="form" data-form="type">Neuer Typ</button></div>
+      <h3 style="margin:22px 0 4px">Fahreransicht</h3><p class="sub" style="margin-bottom:10px">Nur Beladen, Abholen und Schäden. Gilt für dieses Gerät.</p><button type="button" data-act="view" data-to="fahrer">Zur Fahreransicht wechseln</button>
       <h3 style="margin:22px 0 8px">Beispieldaten</h3>${demo ? '<button type="button" class="danger" data-act="sample-clear">Beispieldaten entfernen</button>' : '<button type="button" data-act="sample-load">Beispieldaten laden</button>'}`,
-    submit: async (fd) => { const n = whole(fd, 'returnDays', 'Rückgabe nach Tagen'); if (n === null) throw new C.RuleError('PFLICHT', 'Bitte eine Zahl angeben.'); sound = fd.has('sound'); try { localStorage.setItem('ton', sound ? '1' : '0'); } catch { /* nicht verfügbar */ } if (n !== S.settings().returnDays) await S.save('settings', 'app', { returnDays: n }); } }; },
+    submit: async (fd) => { const n = whole(fd, 'returnDays', 'Rückgabe nach Tagen'); if (n === null) throw new C.RuleError('PFLICHT', 'Bitte eine Zahl angeben.'); setSound(fd.has('sound')); if (n !== S.settings().returnDays) await S.save('settings', 'app', { returnDays: n }); } }; },
 };
 
 // ---- Fotos: verkleinert als eigene Datei gespeichert, im Behälter steht nur die Kennung
@@ -182,8 +197,8 @@ const PAGES = {
     return `<div class="head"><h1>${esc(name('customers', d.custId))}</h1><div class="acts">${d.open.length ? `<a class="btn main" href="#zuruecknehmen-${esc(d.custId)}">Zurücknehmen</a>` : '<span class="pill frei">Vollständig zurück</span>'}</div></div>
       <p class="sub" style="margin:-12px 0 20px">Lieferung vom ${date(d.date)}${d.due ? `, zurück bis ${date(d.due)}` : ''}</p>
       <div class="bar" role="img" aria-label="${d.back} von ${d.out} zurück"><i class="z" style="width:${(d.back / d.out) * 100}%"></i></div>
-      <dl class="facts" style="margin-top:20px"><div><dt>Ausgegeben</dt><dd class="big">${d.out}</dd></div><div><dt>Zurück</dt><dd class="big">${d.back}</dd></div><div><dt>Fehlen noch</dt><dd class="big">${d.open.length}</dd></div>${d.lost ? `<div><dt>Verloren</dt><dd class="big">${d.lost}</dd></div>` : ''}</dl>
-      ${d.open.length ? `<section class="sec"><h2>Fehlen noch</h2>${chips(d.open)}</section>` : ''}
+      <dl class="facts" style="margin-top:20px"><div><dt>Ausgegeben</dt><dd class="big">${d.out}</dd></div><div><dt>Zurück</dt><dd class="big">${d.back}</dd></div><div><dt>Fehlen noch</dt><dd class="big">${d.open.length}</dd></div>${d.loaded ? `<div><dt>Vom Fahrer geladen</dt><dd class="big">${d.loaded}</dd></div>` : ''}${d.lost ? `<div><dt>Verloren</dt><dd class="big">${d.lost}</dd></div>` : ''}</dl>
+      ${d.loaded && d.open.some((a) => !C.openTrip(a).loadedAt) ? `<section class="sec"><h2>Nicht mitgenommen</h2>${chips(d.open.filter((a) => !C.openTrip(a).loadedAt))}</section>` : ''}${d.open.length ? `<section class="sec"><h2>Fehlen noch</h2>${chips(d.open)}</section>` : ''}
       ${d.back ? `<section class="sec"><h2>Schon zurück</h2>${chips(d.items.filter((x) => x.t.end === 'zurueck').map((x) => x.a))}</section>` : ''}`;
   } }),
 
@@ -224,21 +239,40 @@ const PAGES = {
     const back = how === 'zuruecknehmen', q = val('#q').toLowerCase(), l = (back ? byNo(D.customers.map((c) => ({ ...c, no: '' }))) : activeCustomers()).map((c) => ({ c, open: openOf(c.id) })).filter((x) => (!back || x.open.length) && x.c.name.toLowerCase().includes(q));
     return l.length ? `<ul class="rows">${l.map(({ c, open }) => `<li><a class="row" href="#${back ? 'zuruecknehmen' : 'ausgeben'}-${esc(c.id)}">${custAvatar(c.id)}<span class="grow"><b>${esc(c.name)}</b><span class="sub">${esc([c.kind, c.tour].filter(Boolean).join(', '))}</span></span><span class="pill ${open.some((a) => C.isOverdue(a)) ? 'late' : open.length ? 'draussen' : ''}">${open.length} draußen</span></a></li>`).join('')}</ul>` : back && !q ? empty('Alles zurück', 'Gerade ist kein Behälter bei einem Kunden.') : empty(q ? 'Nichts gefunden' : 'Noch keine Kunden', q ? 'Bitte anders suchen.' : 'Lege zuerst einen Kunden an.');
   } }),
+  // ---- Fahrer
+  fahrer: () => ({ body: () => {
+    const today = C.day(), tours = [...new Set(D.customers.filter((c) => c.active !== false).map((c) => c.tour).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de', { numeric: true })); if (!tours.includes(tour)) tour = '';
+    const mine = (id) => !tour || S.by('customers', id)?.tour === tour, all = C.deliveries(D.assets).filter((d) => mine(d.custId)), load = all.filter((d) => C.toLoad(d, today).length).reverse();
+    const pick = new Map(); for (const d of all.map(arrived).filter(Boolean)) if (d.open.length) pick.set(d.custId, [...(pick.get(d.custId) || []), ...d.open]);
+    const place = (id) => esc([S.by('customers', id)?.address, S.by('customers', id)?.tour].filter(Boolean).join(', '));
+    return `<div class="head"><div><h1>Deine Tour</h1><p class="sub">${new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div></div>
+      ${tours.length > 1 ? `<div class="seg tours">${['', ...tours].map((t) => `<button data-act="tour" data-tour="${esc(t)}"${t === tour ? ' aria-pressed="true"' : ''}>${esc(t || 'Alle')}</button>`).join('')}</div>` : ''}
+      <section class="sec"><h2>Beladen</h2>${load.length ? `<ul class="rows">${load.map((d) => `<li><a class="row" href="#laden-${esc(d.id)}">${mini(d.loaded, d.out, 'frei')}<span class="grow"><b>${esc(name('customers', d.custId))}</b><span class="sub">${place(d.custId)}</span><span class="sub">${d.date === today ? '' : `${date(d.date)}, `}${d.loaded} von ${d.out} geladen</span></span><span class="pill draussen">Prüfen</span></a></li>`).join('')}</ul>` : '<p class="sub">Alles geladen. Es steht nichts mehr bereit.</p>'}</section>
+      <section class="sec"><h2>Abholen</h2>${pick.size ? `<ul class="rows">${[...pick].sort((a, b) => name('customers', a[0]).localeCompare(name('customers', b[0]), 'de')).map(([id, l]) => `<li><a class="row" href="#abholen-${esc(id)}">${custAvatar(id)}<span class="grow"><b>${esc(name('customers', id))}</b><span class="sub">${place(id)}</span></span><span class="pill ${l.some((a) => C.isOverdue(a)) ? 'late' : 'draussen'}">${l.length} abholen</span></a></li>`).join('')}</ul>` : '<p class="sub">Gerade ist bei keinem Kunden etwas abzuholen.</p>'}</section>`;
+  } }),
+  laden: (id) => scanPage('laden', id), abholen: (id) => scanPage('ein', id),
   scannen: () => scanPage('', ''), ausgeben: (id) => scanPage('aus', id), zuruecknehmen: (id) => scanPage('ein', id),
 };
 const openOf = (id) => C.account(D.assets, C.family(D.customers, id)).open;
+let tour = kept('tour');
+// Lieferung aus Sicht der Abholung, ohne das, was noch zum Beladen bereitsteht
+const arrived = (d) => { const x = C.delivered(d); return !d.loaded && C.toLoad(d).length ? null : x; };
+const returns = (id) => { const fam = driver() ? [id] : C.family(D.customers, id), l = C.deliveries(D.assets).filter((d) => fam.includes(d.custId)); return driver() ? l.map(arrived).filter(Boolean) : l; };
+const missing = (id) => (driver() ? returns(id).reduce((n, d) => n + d.open.length, 0) : openOf(id).length);
+const loadOf = (id) => C.deliveries(D.assets).find((d) => d.id === id);
 function scanPage(mode, custId) {
   if (scan.mode !== mode || scan.cust !== custId) { if (!scan.keep) scan.res = null; Object.assign(scan, { mode, cust: custId, asset: null, last: '', since: Date.now() }); }
   scan.keep = false;
-  const c = custId && S.by('customers', custId); if (mode && !c) return { body: gone };
+  const c = custId && S.by('customers', mode === 'laden' ? loadOf(custId)?.custId : custId); if (mode && !c) return { body: gone };
   const tab = (m, h, l) => `<a href="#${h}-${esc(custId)}"${m === mode ? ' aria-current="page"' : ''}>${l}</a>`;
-  return { head: `<div class="head"><h1>${mode ? `<a href="#kunde-${esc(custId)}">${esc(c.name)}</a>` : 'Scannen'}</h1>${mode ? `<div class="seg">${tab('aus', 'ausgeben', 'Ausgeben')}${tab('ein', 'zuruecknehmen', 'Zurücknehmen')}</div>` : ''}</div>
-    <div class="scan"><section class="box"><h2 id="scan-hint">${{ aus: 'Behälter ausgeben', ein: 'Behälter zurücknehmen' }[mode] || 'Behälter scannen'}</h2><form id="scan-form"><input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" placeholder="Nummer" aria-label="Code oder Nummer"><button>Buchen</button></form><div class="acts">${btn('camera', 'Kamera')}<label class="btn light">Foto aufnehmen<input type="file" id="photo" accept="image/*" capture="environment" hidden></label></div>
-      ${mode === 'aus' ? '' : '<label class="chk"><input type="checkbox" id="dmg">Behälter ist beschädigt</label>'}
+  const top = driver() ? `<a class="back" href="#fahrer">Zurück zur Tour</a><h1 style="margin:6px 0 ${c.address ? 2 : 20}px">${esc(c.name)}</h1>${c.address ? `<p class="sub" style="margin-bottom:20px">${esc(c.address)}</p>` : ''}${c.notes ? `<p class="hint">${esc(c.notes)}</p>` : ''}` : '';
+  return { head: `${top || `<div class="head"><h1>${mode ? `<a href="#kunde-${esc(custId)}">${esc(c.name)}</a>` : 'Scannen'}</h1>${mode ? `<div class="seg">${tab('aus', 'ausgeben', 'Ausgeben')}${tab('ein', 'zuruecknehmen', 'Zurücknehmen')}</div>` : ''}</div>`}
+    <div class="scan"><section class="box"><h2 id="scan-hint">${{ aus: 'Behälter ausgeben', ein: driver() ? 'Behälter abholen' : 'Behälter zurücknehmen', laden: 'Behälter laden' }[mode] || 'Behälter scannen'}</h2><form id="scan-form"><input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" placeholder="Nummer" aria-label="Code oder Nummer"><button>Buchen</button></form><div class="acts">${btn('camera', 'Kamera')}<label class="btn light">Foto aufnehmen<input type="file" id="photo" accept="image/*" capture="environment" hidden></label></div>
+      ${['aus', 'laden'].includes(mode) ? '' : '<label class="chk"><input type="checkbox" id="dmg">Behälter ist beschädigt</label>'}
       <video id="video" playsinline muted hidden></video><div id="res" aria-live="assertive"></div></section><section id="body"></section></div>`,
     ready: () => { drawScan(); $('#code').focus({ preventScroll: true }); }, body: scanSide };
 }
-const gone = () => empty('Nicht gefunden', 'Dieser Eintrag ist nicht vorhanden oder wurde entfernt.', '<a class="btn" href="#uebersicht">Zur Übersicht</a>');
+const gone = () => empty('Nicht gefunden', 'Dieser Eintrag ist nicht vorhanden oder wurde entfernt.', `<a class="btn" href="#${driver() ? 'fahrer' : 'uebersicht'}">${driver() ? 'Zur Tour' : 'Zur Übersicht'}</a>`);
 const val = (q) => $(q)?.value || '';
 let wantState = '';
 function assetFilter() {
@@ -250,7 +284,8 @@ function assetFilter() {
 // ---- Scannen
 // mode: 'aus' ausgeben, 'ein' zurücknehmen, '' ohne Kunde.
 const scan = { mode: null, cust: '', asset: null, last: '', since: 0, keep: false, done: [], res: null };
-let sound = true; try { sound = localStorage.getItem('ton') !== '0'; } catch { /* nicht verfügbar */ }
+let sound = true; try { sound = kept('ton') !== '0'; } catch { /* nicht verfügbar */ }
+const setSound = (on) => { sound = on; keep('ton', on ? '1' : '0'); };
 let audio;
 function signal(ok) {
   if (!sound) return;
@@ -268,16 +303,22 @@ function issuePanel(id) {
   return `<div class="panel"><p class="tally"><b>${d?.out || 0}</b> heute ausgegeben</p>${d ? `${chips(d.items.map((x) => x.a))}<div class="acts" style="margin-top:18px"><a class="btn main" href="#lieferung-${esc(d.id)}">Fertig</a></div>` : '<p class="sub">Scanne nacheinander alle Behälter, die dieser Kunde bekommt.</p>'}</div>
     <div class="panel"><h3>Oder antippen</h3>${free.length ? picks(free.slice(0, 16)) + (free.length > 16 ? `<p class="sub" style="margin-top:8px">und ${free.length - 16} weitere im Lager</p>` : '') : '<p class="sub">Keine passenden Behälter im Lager.</p>'}</div>`;
 }
+function loadPanel(id) {
+  const d = loadOf(id); if (!d) return '';
+  const left = C.toLoad(d);
+  return `<div class="panel"><p class="tally"><b>${d.loaded} von ${d.out}</b> geladen</p><div class="bar"><i style="width:${(d.loaded / d.out) * 100}%"></i></div><p class="say ${left.length ? '' : 'good'}">${left.length ? `${count(left.length, 'Behälter fehlt', 'Behälter fehlen')} noch` : 'Alles dabei'}</p>${left.length ? picks(left) : ''}<div class="acts" style="margin-top:20px"><a class="btn ${left.length ? '' : 'main'}" href="#fahrer">${left.length ? 'Später weitermachen' : 'Fertig'}</a></div></div>`;
+}
 function returnPanel(id) { // zählt gegen genau die Menge, die ausgegeben wurde
-  const fam = C.family(D.customers, id), l = C.deliveries(D.assets).filter((d) => fam.includes(d.custId) && (d.open.length || d.items.some((x) => x.t.endAt >= scan.since))).reverse();
+  const l = returns(id).filter((d) => (d.open.length || d.items.some((x) => x.t.endAt >= scan.since))).reverse();
   if (!l.length) return '<div class="panel"><h2>Nichts offen</h2><p class="sub">Dieser Kunde hat gerade keine Behälter von euch.</p></div>';
   const sum = (k) => l.reduce((n, d) => n + d[k], 0), out = sum('out'), back = sum('back'), lost = sum('lost'), open = out - back - lost;
-  return `<div class="panel"><p class="tally"><b>${back} von ${out}</b> zurück</p><div class="bar"><i class="z" style="width:${(back / out) * 100}%"></i></div><p class="say ${open ? '' : 'good'}">${open ? `${count(open, 'Behälter fehlt', 'Behälter fehlen')} noch` : lost ? 'Nichts mehr offen' : 'Alle Behälter sind zurück'}${lost ? `, ${lost} verloren` : ''}</p>${l.map((d) => `<div class="part"><div class="t"><a href="#lieferung-${esc(d.id)}"><b>${date(d.date)}</b></a><span class="sub">${d.custId === id ? '' : `${esc(name('customers', d.custId))}, `}${d.back} von ${d.out}</span></div>${d.open.length ? picks(d.open) : ''}</div>`).join('')}<div class="acts" style="margin-top:20px"><a class="btn ${open ? '' : 'main'}" href="#kunde-${esc(id)}">${open ? 'Später weitermachen' : 'Fertig'}</a></div></div>`;
+  return `<div class="panel"><p class="tally"><b>${back} von ${out}</b> zurück</p><div class="bar"><i class="z" style="width:${(back / out) * 100}%"></i></div><p class="say ${open ? '' : 'good'}">${open ? `${count(open, 'Behälter fehlt', 'Behälter fehlen')} noch` : lost ? 'Nichts mehr offen' : 'Alle Behälter sind zurück'}${lost ? `, ${lost} verloren` : ''}</p>${l.map((d) => `<div class="part"><div class="t">${driver() ? `<b>${date(d.date)}</b>` : `<a href="#lieferung-${esc(d.id)}"><b>${date(d.date)}</b></a>`}<span class="sub">${d.custId === id ? '' : `${esc(name('customers', d.custId))}, `}${d.back} von ${d.out}</span></div>${d.open.length ? picks(d.open) : ''}</div>`).join('')}<div class="acts" style="margin-top:20px"><a class="btn ${open ? '' : 'main'}" href="#${driver() ? 'fahrer' : `kunde-${esc(id)}`}">${open ? 'Später weitermachen' : 'Fertig'}</a></div></div>`;
 }
 function scanSide() {
   const mine = scan.done.filter((x) => x.mode === scan.mode && x.cust === scan.cust).slice(0, 12);
-  const done = mine.length ? `<div class="panel"><h2>Gerade gebucht</h2><ul class="rows">${mine.map((x) => `<li class="row"><span class="grow"><a href="#behaelter-${esc(x.id)}"><b>${esc(x.no)}</b></a><span class="sub">${esc(x.text)}</span></span>${x.undone ? '<span class="pill">Rückgängig gemacht</span>' : btn('undo-scan', 'Rückgängig', `data-n="${x.n}" aria-label="${esc(x.no)} rückgängig machen"`)}</li>`).join('')}</ul></div>` : '';
+  const done = mine.length ? `<div class="panel"><h2>Gerade gebucht</h2><ul class="rows">${mine.map((x) => `<li class="row"><span class="grow">${driver() ? `<b>${esc(x.no)}</b>` : `<a href="#behaelter-${esc(x.id)}"><b>${esc(x.no)}</b></a>`}<span class="sub">${esc(x.text)}</span></span>${x.undone ? '<span class="pill">Rückgängig gemacht</span>' : btn('undo-scan', 'Rückgängig', `data-n="${x.n}" aria-label="${esc(x.no)} rückgängig machen"`)}</li>`).join('')}</ul></div>` : '';
   if (scan.mode === 'aus') return issuePanel(scan.cust) + done;
+  if (scan.mode === 'laden') return loadPanel(scan.cust) + done;
   if (scan.mode === 'ein') return returnPanel(scan.cust) + done;
   if (scan.asset) { const l = activeCustomers().sort((a, b) => (b.id === scan.asset.custId) - (a.id === scan.asset.custId)); return `<div class="panel"><h2>Wer bekommt ${esc(scan.asset.no)}?</h2><ul class="rows">${l.map((c) => `<li><button class="row pickc" data-act="give" data-id="${esc(c.id)}">${custAvatar(c.id)}<span class="grow"><b>${esc(c.name)}</b>${c.id === scan.asset.custId ? '<span class="sub">Behälter gehört fest dazu</span>' : ''}</span></button></li>`).join('')}</ul></div>`; }
   if (scan.last) return returnPanel(scan.last) + done;
@@ -285,7 +326,7 @@ function scanSide() {
   return `<div class="panel"><h2>Mit einem Kunden anfangen</h2><div class="acts" style="margin-top:14px"><a class="btn main" href="#waehlen-ausgeben">Ausgeben</a><a class="btn" href="#waehlen-zuruecknehmen">Zurücknehmen</a></div></div>${done || `<div class="panel"><h2>Oder direkt scannen</h2><ul class="rows">${help.map(([g, a, b]) => `<li class="row"><span class="ava" style="--a:color-mix(in srgb,var(--c-${g}) 45%,#fff)">${svg(ICON.behaelter)}</span><span class="grow"><b>${a}</b><span class="sub">${b}</span></span></li>`).join('')}</ul></div>`}`;
 }
 // Bei jedem Scan sofort sichtbar: wem der Behälter gehört und wo er zuletzt war.
-const about = (a) => { const t = C.openTrip(a); return `<span>Gehört zu: ${esc(a.custId ? name('customers', a.custId) : 'Gemeinsamer Bestand')}</span>${t ? `<span>Gerade bei: ${esc(name('customers', t.custId))}</span>` : ''}<span><a href="#behaelter-${esc(a.id)}">Behälter öffnen</a></span>`; };
+const about = (a) => { const t = C.openTrip(a); return `<span>Gehört zu: ${esc(a.custId ? name('customers', a.custId) : 'Gemeinsamer Bestand')}</span>${t ? `<span>Gerade bei: ${esc(name('customers', t.custId))}</span>` : ''}${driver() ? '' : `<span><a href="#behaelter-${esc(a.id)}">Behälter öffnen</a></span>`}`; };
 let serial = 0;
 function booked(before, after, text) { const n = ++serial; scan.done.unshift({ n, id: after.id, no: after.no, text, before, after, mode: scan.mode, cust: scan.cust }); scan.res = { ok: true, title: after.no, text, html: about(after), undo: n }; }
 let busyScan = Promise.resolve();
@@ -301,6 +342,7 @@ async function handleScan(code, ctx) {
   const asset = C.findAsset(D.assets, code);
   if (!asset) throw new C.RuleError('UNBEKANNT', 'Dieser Code ist nicht bekannt. Es wurde nichts gebucht.');
   ctx.asset = asset;
+  if (scan.mode === 'laden') return loadScan(asset);
   if (scan.mode === 'aus') return issue(asset, scan.cust, ctx);
   const damaged = !!$('#dmg')?.checked;
   if (!scan.mode && asset.state === 'frei' && !damaged) { scan.last = ''; scan.asset = asset; scan.res = { ok: true, title: `${asset.no} ist im Lager`, text: 'Wähle, wer ihn bekommt.', html: about(asset) }; return; }
@@ -311,11 +353,17 @@ async function issue(a, custId, ctx, exception) {
   let before; const after = await S.change('assets', a.id, (x) => { before = x; return C.issue(x, { custId, customers: D.customers, type: S.by('types', x.typeId), settings: S.settings(), exception }); });
   booked(before, after, `Ausgegeben an ${name('customers', custId)}`);
 }
+async function loadScan(a) {
+  const d = loadOf(scan.cust); if (!d) throw new C.RuleError('WEG', 'Diese Lieferung gibt es nicht mehr.');
+  let before; const after = await S.change('assets', a.id, (x) => { before = x; return C.loadUp(x, d, { customers: D.customers }); });
+  const left = C.toLoad(loadOf(d.id)).length;
+  booked(before, after, left ? `Geladen. Es ${left === 1 ? 'fehlt' : 'fehlen'} noch ${left}.` : 'Geladen. Jetzt ist alles dabei.');
+}
 async function takeBack(a, o) {
   let before; const after = await S.change('assets', a.id, (x) => { before = x; return scan.mode ? C.giveBack(x, o) : C.scanBack(x, o); });
   if ($('#dmg')) $('#dmg').checked = false;
   const who = C.openTrip(before)?.custId; scan.last = who || '';
-  booked(before, after, who ? `Zurück von ${name('customers', who)}${o.damaged ? ', beschädigt und gesperrt' : ''}. ${openOf(who).length ? `Dort ${openOf(who).length === 1 ? 'fehlt' : 'fehlen'} noch ${openOf(who).length}.` : 'Dort ist jetzt nichts mehr offen.'}` : 'Als beschädigt gesperrt');
+  booked(before, after, who ? `Zurück von ${name('customers', who)}${o.damaged ? ', beschädigt und gesperrt' : ''}. ${missing(who) ? `Dort ${missing(who) === 1 ? 'fehlt' : 'fehlen'} noch ${missing(who)}.` : 'Dort ist jetzt nichts mehr offen.'}` : 'Als beschädigt gesperrt');
   if (who) scan.res.harm = after.id;
   if (after.state === 'gesperrt') openForm('damage', after.id);
 }
@@ -350,7 +398,9 @@ const simple = (id, fn, done) => guard(() => S.change('assets', id, fn), done);
 const withReason = (id, title, fn, done, text) => ask({ title, text, run: async (r) => { await S.change('assets', id, (a) => fn(a, r)); toast(done); } });
 
 const ACTS = {
-  close: closeForm, settings: () => openForm('settings'), form: (d) => openForm(d.form, d.arg || undefined),
+  close: closeForm, settings: () => openForm(driver() ? 'driver' : 'settings'), form: (d) => openForm(d.form, d.arg || undefined),
+  view: (d) => { role.asDriver = d.to === 'fahrer'; keep('ansicht', role.asDriver ? 'fahrer' : ''); closeForm(); const to = role.asDriver ? 'fahrer' : 'uebersicht'; if (location.hash === '#' + to) route(); else location.hash = to; },
+  tour: (d) => { tour = d.tour; keep('tour', tour); refresh(); },
   go: (d) => { location.hash = d.to; },
   filter: (d) => { wantState = d.state; if (location.hash === '#behaelter') route(); else location.hash = 'behaelter'; },
   drop: () => { scan.asset = null; scan.res = null; drawScan(); refresh(); $('#code').focus({ preventScroll: true }); },
@@ -375,7 +425,8 @@ const ACTS = {
   'sample-load': () => guard(async () => { if (D.assets.some((a) => !a.id.startsWith('bsp-'))) throw new C.RuleError('VORHANDEN', 'Beispieldaten lassen sich nur laden, solange noch keine eigenen Behälter angelegt sind.'); toast('Beispieldaten werden geladen …'); if (form) closeForm(); const r = await S.loadSample(sampleData()); if (r.errors.length) throw r.errors[0]; toast('Beispieldaten sind geladen.'); }),
   'sample-clear': () => confirmBox({ title: 'Beispieldaten entfernen?', text: 'Alle mitgelieferten Kunden und Behälter werden gelöscht, samt ihrer Lieferungen. Selbst angelegte Einträge bleiben.', label: 'Entfernen', run: async () => { const r = await S.clearSample(); if (r.errors.length) throw r.errors[0]; toast('Beispieldaten entfernt.'); } }),
 };
-document.addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (!el) return; if (el.tagName === 'A') e.preventDefault(); ACTS[el.dataset.act]?.(el.dataset, el); });
+const DRIVER_ACTS = ['close', 'settings', 'view', 'tour', 'camera', 'pick', 'undo-scan', 'return-other', 'damage', 'shot-del', 'picture'];
+document.addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (!el || (driver() && !DRIVER_ACTS.includes(el.dataset.act))) return; if (el.tagName === 'A') e.preventDefault(); ACTS[el.dataset.act]?.(el.dataset, el); });
 document.addEventListener('input', (e) => { if (['q', 's', 'k'].includes(e.target.id)) refresh(); });
 document.addEventListener('change', (e) => { if (['shot', 'shots'].includes(e.target.id)) { addShots([...e.target.files]); e.target.value = ''; } if (e.target.id === 'photo') { photo(e.target.files[0]); e.target.value = ''; } });
 document.addEventListener('submit', (e) => { if (e.target.id !== 'scan-form') return; e.preventDefault(); const c = $('#code').value; $('#code').value = ''; $('#code').focus(); onScan(c); });
@@ -385,13 +436,15 @@ const ICON = { uebersicht: '<path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14
 const NAV = [['uebersicht', 'Übersicht'], ['kunden', 'Kunden'], ['scannen', 'Scannen'], ['behaelter', 'Behälter'], ['lieferungen', 'Lieferungen']];
 let page = null, key = '', last = '';
 function route() {
-  const h = decodeURIComponent(location.hash.slice(1)) || 'uebersicht', i = h.indexOf('-'), id = i < 0 ? '' : h.slice(i + 1); key = i < 0 ? h : h.slice(0, i);
+  const h = decodeURIComponent(location.hash.slice(1)) || (driver() ? 'fahrer' : 'uebersicht'), i = h.indexOf('-'), id = i < 0 ? '' : h.slice(i + 1); key = i < 0 ? h : h.slice(0, i);
   if (!PAGES[key]) key = 'uebersicht';
-  stopCamera(); page = PAGES[key](id); last = '';
+  const out = driver(); if (out !== ['fahrer', 'laden', 'abholen'].includes(key)) key = out ? 'fahrer' : 'uebersicht';
+  const wait = S.status.mode === 'laden' || !role.known; document.body.classList.toggle('driver', out && role.known);
+  stopCamera(); page = wait ? null : PAGES[key](id); last = '';
   const at = { lieferung: 'lieferungen', kunde: 'kunden', ausgeben: 'scannen', zuruecknehmen: 'scannen', waehlen: 'scannen' }[key] || key;
-  $('#nav').innerHTML = NAV.map(([k, n, c = '']) => `<a class="${c}" href="#${k}"${k === at ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k] || ''}</svg>${n}</a>`).join('');
-  $('#main').innerHTML = S.status.mode === 'laden' ? '<p class="wait">Daten werden geladen …</p>' : key === 'uebersicht' ? '<div id="body"></div>' : page.body === scanSide ? `<div class="wrap">${page.head}</div>` : `<div class="wrap">${page.head || ''}<div id="body"></div></div>`;
-  if (S.status.mode !== 'laden') { page.ready?.(); refresh(); }
+  $('#nav').innerHTML = (out ? [] : NAV).map(([k, n, c = '']) => `<a class="${c}" href="#${k}"${k === at ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k] || ''}</svg>${n}</a>`).join('');
+  $('#main').innerHTML = wait ? '<p class="wait">Daten werden geladen …</p>' : key === 'uebersicht' ? '<div id="body"></div>' : page.body === scanSide ? `<div class="wrap">${page.head}</div>` : `<div class="wrap">${page.head || ''}<div id="body"></div></div>`;
+  if (!wait) { page.ready?.(); refresh(); if (pending) { const p = pending; pending = null; openForm(p.key, p.arg, p.values); } }
   scrollTo(0, 0);
 }
 function refresh() {
@@ -407,9 +460,9 @@ function onData() {
   if (queued) return; queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    const n = $('#notice'), t = S.status.message || (S.status.mode === 'vorschau' ? 'Vorschau mit Beispieldaten. Änderungen werden hier nicht gespeichert.' : Object.values(D).flat().some((x) => x.id.startsWith('bsp-')) ? 'Du siehst Beispieldaten. Entfernen kannst du sie in den Einstellungen oben rechts.' : '');
+    const n = $('#notice'), t = S.status.message || (S.status.mode === 'vorschau' ? 'Vorschau mit Beispieldaten. Änderungen werden hier nicht gespeichert.' : Object.values(D).flat().some((x) => x.id.startsWith('bsp-')) ? `Du siehst Beispieldaten.${driver() ? '' : ' Entfernen kannst du sie in den Einstellungen.'}` : '');
     n.textContent = t; n.hidden = !t; n.className = S.status.message ? '' : 'quiet';
-    if (mode !== S.status.mode) { mode = S.status.mode; route(); if (mode !== 'laden' && pending) { const p = pending; pending = null; openForm(p.key, p.arg, p.values); } } else refresh();
+    if (mode !== S.status.mode) { mode = S.status.mode; route(); } else refresh();
   });
 }
 addEventListener('hashchange', route);
@@ -419,7 +472,7 @@ let pending = null;
 function boot(state = {}) {
   if (state.scan) Object.assign(scan, { mode: state.scan.mode ?? null, cust: state.scan.cust || '', since: Date.now() });
   pending = state.form || null;
-  route(); S.start(onData, sampleData).catch((e) => { S.status.message = message(e); onData(); });
+  route(); findRole(); S.start(onData, sampleData).catch((e) => { S.status.message = message(e); onData(); });
   window.claude?.use?.('assets').then((a) => { pictures = a; });
   window.claude?.use?.('downloads').then((d) => { downloads = d; });
 }

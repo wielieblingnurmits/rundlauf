@@ -103,6 +103,13 @@ dialog form{padding:30px;min-height:100%;display:flex;flex-direction:column}dial
 .shots{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}.shots:empty{margin:8px 0}.shots>*{position:relative;width:96px;height:96px;min-height:0;padding:0;border-radius:18px;overflow:hidden;background:var(--fill)}.shots img{display:block;width:100%;height:100%;object-fit:cover}.shots span button{position:absolute;top:0;right:0;width:40px;min-height:40px;padding:0;border-radius:0 0 0 14px;background:#fffffff0;color:#3d3852}
 .full{display:block;width:100%;max-height:70vh;object-fit:contain;border-radius:20px;background:var(--fill)}
 .warn{padding:14px 20px;border-radius:20px;background:var(--redfill);color:var(--red);font-weight:600;margin-bottom:16px}
+.res button{margin-right:8px}
+/* Fahreransicht: eine Spalte, große Flächen, keine Navigation */
+body.driver{display:flex;flex-direction:column}.driver main{flex:1 0 auto}.driver #notice.quiet{order:9;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+.driver .wrap{max-width:720px}.driver #notice{width:100%;max-width:720px;margin-inline:auto}.driver .top{position:static;height:auto;width:100%;max-width:720px;margin:0 auto;flex-direction:row;align-items:center;justify-content:space-between;padding:18px clamp(16px,3vw,40px) 0;background:none}.driver .brand{padding:0}.driver nav,.driver claude-share{display:none}.driver .tools .icon{background:var(--card)}
+.driver .scan{grid-template-columns:minmax(0,1fr)}.driver .row{min-height:78px}.driver .chips button{min-height:46px;padding:4px 16px;font-size:16px}
+.seg button{background:none;min-height:42px;padding:8px 18px;color:var(--soft)}.seg button[aria-pressed]{background:light-dark(#fff6dc,#3d3624);color:var(--ink)}.tours{width:fit-content;max-width:100%;overflow-x:auto}.tours button{flex:none}
+.back{display:inline-flex;align-items:center;min-height:44px;color:var(--blue);font-weight:600;text-decoration:none}.hint{padding:14px 18px;margin-bottom:18px;border-radius:20px;background:var(--card);overflow-wrap:anywhere}
 @media(max-width:1080px){.grid{grid-template-columns:minmax(0,1fr)}.quick{grid-template-columns:repeat(4,minmax(0,1fr))}.quick button{min-height:124px;font-size:15px;padding:14px;gap:14px}}
 @media(max-width:860px){
   body{display:flex;flex-direction:column;padding-bottom:calc(98px + env(safe-area-inset-bottom,0px))}main{flex:1 0 auto}#notice.quiet{order:9}
@@ -111,6 +118,7 @@ dialog form{padding:30px;min-height:100%;display:flex;flex-direction:column}dial
   nav a{flex:1 1 0;flex-direction:column;gap:2px;justify-content:center;padding:0;font-size:13px;min-height:58px;border-radius:22px}nav a[aria-current]{background:none}nav a[aria-current] svg{color:var(--blue)}
   nav a[href="#scannen"]{background:var(--sun);color:#3d3852;font-weight:600}nav a[href="#scannen"] svg{color:#3d3852}
   .two,.scan{grid-template-columns:minmax(0,1fr)}#toast{bottom:106px}
+  body.driver{padding-bottom:0}.driver #toast{bottom:28px}
 }
 @media(max-width:600px){
   .duo a{flex-direction:column;align-items:flex-start;padding:16px;font-size:17px;border-radius:24px}.seg{width:100%}.seg a{flex:1;text-align:center;padding:9px 6px}.search.one{grid-template-columns:minmax(0,1fr)}.search.two-up{grid-template-columns:minmax(0,1fr)}

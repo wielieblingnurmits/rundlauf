@@ -6,6 +6,9 @@ Ablauf: Behälter anlegen, etikettieren, Kunden wählen, scannen. Zurückgenomme
 bekommt, ist eine Lieferung. Beim Zurücknehmen zählt die App gegen diese Menge. Schäden lassen sich mit Fotos und
 kurzem Text festhalten, direkt bei der Rücknahme oder später.
 
+Fahreransicht: beladen und auf Vollständigkeit prüfen, abholen, Schäden festhalten. Wer die Seite nicht bearbeiten
+darf, bekommt nur diese Ansicht. Kunden, Typen und Einstellungen sind für Fahrer auch in der Datenbank gesperrt.
+
 - `core.js`: Fachregeln, ohne Oberfläche und Datenbank. Tests: `npm test`
 - `store.js`: Speichern, Sperren gegen gleichzeitige Buchungen, Vorschau ohne Datenbank
 - `app.js`, `style.css`, `index.html`: Oberfläche
