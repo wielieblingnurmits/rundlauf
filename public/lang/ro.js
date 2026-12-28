@@ -285,8 +285,6 @@ export default {
   "{0} rückgängig machen": "Anulează operația pentru {0}",
   "Wer bekommt {0}?": "Cine primește {0}?",
   "Behälter gehört fest dazu": "Recipientul este atribuit aici",
-  "wird zurückgenommen und ist wieder im Lager": "este preluat înapoi și revine în depozit",
-  "du wählst, wer ihn bekommt": "alegi cine îl primește",
   "Mit einem Kunden anfangen": "Începe cu un client",
   "Gehört zu: {0}": "Aparține de: {0}",
   "Gerade bei: {0}": "Acum la: {0}",
@@ -422,6 +420,6 @@ export default {
   "Dieses Bildformat geht nicht.": "Acest format de imagine nu este acceptat.",
   "Dieses Foto gibt es nicht mehr.": "Această fotografie nu mai există.",
   "Das gibt es hier nicht.": "Aceasta nu există aici.",
-  "Oder Nummer antippen": "Sau atinge un număr",
   "und {0} weitere": "și încă {0}",
+  "Oder scanne einfach einen Behälter. Rundlauf erkennt, ob er zurückkommt oder ausgegeben wird.": "Sau scanează direct un recipient. Rundlauf recunoaște dacă se întoarce sau este predat.",
 };

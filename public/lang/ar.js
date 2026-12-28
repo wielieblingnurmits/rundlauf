@@ -285,8 +285,6 @@ export default {
   "{0} rückgängig machen": "التراجع عن {0}",
   "Wer bekommt {0}?": "من سيستلم {0}؟",
   "Behälter gehört fest dazu": "الحاوية مخصّصة له",
-  "wird zurückgenommen und ist wieder im Lager": "تُسترجع وتعود إلى المخزن",
-  "du wählst, wer ihn bekommt": "تختار أنت من يستلمها",
   "Mit einem Kunden anfangen": "ابدأ بعميل",
   "Gehört zu: {0}": "تتبع: {0}",
   "Gerade bei: {0}": "حاليًا لدى: {0}",
@@ -422,6 +420,6 @@ export default {
   "Dieses Bildformat geht nicht.": "تنسيق الصورة هذا غير مدعوم.",
   "Dieses Foto gibt es nicht mehr.": "لم تعد هذه الصورة موجودة.",
   "Das gibt es hier nicht.": "هذا غير موجود هنا.",
-  "Oder Nummer antippen": "أو انقر على رقم",
   "und {0} weitere": "و{0} أخرى",
+  "Oder scanne einfach einen Behälter. Rundlauf erkennt, ob er zurückkommt oder ausgegeben wird.": "أو امسح أي حاوية مباشرة. يتعرّف Rundlauf على ما إذا كانت عائدة أم سيتم تسليمها.",
 };

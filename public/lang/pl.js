@@ -285,8 +285,6 @@ export default {
   "{0} rückgängig machen": "Cofnij {0}",
   "Wer bekommt {0}?": "Kto dostaje {0}?",
   "Behälter gehört fest dazu": "Pojemnik jest tu przypisany na stałe",
-  "wird zurückgenommen und ist wieder im Lager": "zostaje przyjęty i wraca do magazynu",
-  "du wählst, wer ihn bekommt": "wybierasz, kto go dostanie",
   "Mit einem Kunden anfangen": "Zacznij od klienta",
   "Gehört zu: {0}": "Należy do: {0}",
   "Gerade bei: {0}": "Obecnie u: {0}",
@@ -422,6 +420,6 @@ export default {
   "Dieses Bildformat geht nicht.": "Ten format obrazu nie jest obsługiwany.",
   "Dieses Foto gibt es nicht mehr.": "To zdjęcie już nie istnieje.",
   "Das gibt es hier nicht.": "Tego tutaj nie ma.",
-  "Oder Nummer antippen": "Lub dotknij numeru",
   "und {0} weitere": "i jeszcze {0}",
+  "Oder scanne einfach einen Behälter. Rundlauf erkennt, ob er zurückkommt oder ausgegeben wird.": "Możesz też po prostu zeskanować pojemnik. Rundlauf rozpozna, czy wraca, czy jest wydawany.",
 };

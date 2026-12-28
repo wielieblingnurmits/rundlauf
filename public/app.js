@@ -353,10 +353,6 @@ function drawHits() {
   const l = !q ? [] : ({ aus: () => D.assets.filter((a) => a.state === 'frei' && fits(a, c)), laden: () => { const d = loadOf(c); return d ? C.toLoad(d) : []; }, ein: () => (driver() ? returns(c).flatMap((d) => d.open) : openOf(c)) }[scan.mode] || (() => D.assets.filter((a) => ['frei', 'kunde'].includes(a.state))))().filter((a) => [a.no, ...a.alias].some((x) => C.norm(x).includes(q)));
   box.innerHTML = l.length ? some(l, 8) : '';
 }
-function numberPanel() {
-  const at = (state) => D.assets.filter((a) => a.state === state), part = (l, title, sub) => (l.length ? `<h3 style="margin-top:18px">${title}</h3><p class="sub">${sub}</p>${some(l)}` : '');
-  return `<div class="panel"><h2>${T('Oder Nummer antippen')}</h2>${part(at('kunde'), T('Beim Kunden'), T('wird zurückgenommen und ist wieder im Lager'))}${part(at('frei'), T('Im Lager'), T('du wählst, wer ihn bekommt'))}</div>`;
-}
 function issuePanel(id) {
   const today = C.day(), d = C.deliveries(D.assets).find((x) => x.custId === id && x.date === today);
   const free = byNo(D.assets.filter((a) => a.state === 'frei' && fits(a, id))).sort((a, b) => !a.custId - !b.custId);
@@ -382,7 +378,7 @@ function scanSide() {
   if (scan.mode === 'ein') return returnPanel(scan.cust) + done;
   if (scan.asset) { const l = activeCustomers().sort((a, b) => (b.id === scan.asset.custId) - (a.id === scan.asset.custId)); return `<div class="panel"><h2>${T`Wer bekommt ${esc(scan.asset.no)}?`}</h2><ul class="rows">${l.map((c) => `<li><button class="row pickc" data-act="give" data-id="${esc(c.id)}">${custAvatar(c.id)}<span class="grow"><b>${esc(c.name)}</b>${c.id === scan.asset.custId ? `<span class="sub">${T('Behälter gehört fest dazu')}</span>` : ''}</span></button></li>`).join('')}</ul></div>`; }
   if (scan.last) return returnPanel(scan.last) + done;
-  return `<div class="panel"><h2>${T('Mit einem Kunden anfangen')}</h2><div class="acts" style="margin-top:14px"><a class="btn main" href="#waehlen-ausgeben">${T('Ausgeben')}</a><a class="btn" href="#waehlen-zuruecknehmen">${T('Zurücknehmen')}</a></div></div>${D.assets.length ? numberPanel() : ''}${done}`;
+  return `<div class="panel"><h2>${T('Mit einem Kunden anfangen')}</h2><div class="acts" style="margin-top:14px"><a class="btn main" href="#waehlen-ausgeben">${T('Ausgeben')}</a><a class="btn" href="#waehlen-zuruecknehmen">${T('Zurücknehmen')}</a></div><p class="sub" style="margin-top:18px">${T('Oder scanne einfach einen Behälter. Rundlauf erkennt, ob er zurückkommt oder ausgegeben wird.')}</p></div>${done}`;
 }
 // Bei jedem Scan sofort sichtbar: wem der Behälter gehört und wo er zuletzt war.
 const about = (a) => { const t = C.openTrip(a); return `<span>${T`Gehört zu: ${esc(a.custId ? name('customers', a.custId) : T('Gemeinsamer Bestand'))}`}</span>${t ? `<span>${T`Gerade bei: ${esc(name('customers', t.custId))}`}</span>` : ''}${driver() ? '' : `<span><a href="#behaelter-${esc(a.id)}">${T('Behälter öffnen')}</a></span>`}`; };
