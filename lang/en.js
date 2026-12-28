@@ -431,4 +431,5 @@ export default {
   "{0} zu klären": "{0} to resolve",
   "Alle anzeigen": "Show all",
   "Unvollständig": "Incomplete",
+  "Bisher zugeordnet": "Currently assigned to",
 };

@@ -431,4 +431,5 @@ export default {
   "{0} zu klären": "потребує уваги: {0}",
   "Alle anzeigen": "Показати всі",
   "Unvollständig": "Неповно",
+  "Bisher zugeordnet": "Досі закріплено за",
 };

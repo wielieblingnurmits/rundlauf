@@ -167,7 +167,8 @@ const FORMS = {
       const r = await S.each(Array.from({ length: n }, (_, i) => i), (i) => S.save('assets', C.uid(), C.newAsset({ no: 'B-' + String(first + i).padStart(4, '0'), typeId, custId: cust, alias: codes[i] ? [codes[i]] : [] })));
       summary(r, T`${r.done} Behälter angelegt.`);
     } }),
-  assign: (ids) => { const l = ids.map((i) => S.by('assets', i)).filter(Boolean); return { title: l.length === 1 ? T`${l[0].no} zuordnen` : T`${l.length} Behälter zuordnen`, label: T('Zuordnen'), body: `<div class="f">${L(T('Gehört fest zu'), `<select name="custId">${opts(activeCustomers(), l[0]?.custId, T('Lager'))}</select>`, 'w')}${L(T('Grund'), '<input name="reason">', 'w')}</div>`,
+  assign: (ids) => { const l = ids.map((i) => S.by('assets', i)).filter(Boolean), of = new Map(); for (const a of l) { const n = a.custId ? name('customers', a.custId) : T('Lager'); of.set(n, (of.get(n) || 0) + 1); }
+    return { title: l.length === 1 ? T`${l[0].no} zuordnen` : T`${l.length} Behälter zuordnen`, label: T('Zuordnen'), body: `${l.length > 1 ? `<p class="sub gap">${T('Bisher zugeordnet')}: ${[...of].map(([n, c]) => `<bdi>${esc(n)} (${c})</bdi>`).join(', ')}</p>` : ''}<div class="f">${L(T('Gehört fest zu'), `<select name="custId">${opts(activeCustomers(), l[0]?.custId, T('Lager'))}</select>`, 'w')}${L(T('Grund'), '<input name="reason">', 'w')}</div>`,
     submit: async (fd) => { const c = txt(fd, 'custId'), why = must(fd, 'reason', T('Grund')); const r = await S.each(l, (a) => S.change('assets', a.id, (x) => C.assign(x, c, name('customers', c), why))); if (!r.done) throw r.errors[0]; summary(r, T`${r.done} Behälter zugeordnet.`); } }; },
   alias: (id) => ({ title: T('Weiteren Code verknüpfen'), label: T('Verknüpfen'), body: L(T('Code des Herstellers'), '<input name="code" autocomplete="off">'), submit: async (fd) => { const c = C.norm(must(fd, 'code', T('Code'))); if (C.codeTaken(D.assets, c)) throw new C.RuleError('DOPPELT', T('Dieser Code gehört schon zu einem Behälter.')); await S.change('assets', id, (a) => ({ ...a, alias: [...a.alias, c], log: [...a.log, { at: Date.now(), what: `Code verknüpft: ${c}` }] })); } }),
   type: (id) => { const t = S.by('types', id) || {}; return { title: T('Behältertyp'), label: T('Speichern'), body: `<div class="f">${L(T('Name'), `<input name="name" value="${esc(t.name)}">`)}${L(T('Rückgabe nach Tagen'), `<input name="returnDays" inputmode="numeric" placeholder="${T('Standard')}" value="${esc(t.returnDays)}">`)}</div>`, submit: async (fd) => { await S.save('types', id || C.uid(), { ...t, name: must(fd, 'name', T('Name')), returnDays: whole(fd, 'returnDays', T('Rückgabe nach Tagen')) }); toast(T('Behältertyp gespeichert.')); } }; },
@@ -565,4 +566,16 @@ async function boot(state = {}) {
 window.claude?.hot?.snapshot?.(() => ({ scan: { mode: scan.mode, cust: scan.cust }, form: form && !['reason', 'confirm', 'picture', 'password', 'user'].includes(form.key) ? { key: form.key, arg: form.arg, values: [...new FormData($('#dlg form'))] } : null }));
 // Als App auf dem Handy: startet auch ohne Internet
 if (!window.claude && isSecureContext) navigator.serviceWorker?.register('sw.js').catch((e) => console.warn(e.message));
+// Neuer Stand: beim Zurückkehren in die App nachsehen und neu laden, solange nichts offen oder halb eingegeben ist
+if (!window.claude) {
+  const files = ['./', 'app.js', 'core.js', 'store.js', 'i18n.js', 'style.css', ...(lang === 'de' ? [] : [`lang/${lang}.js`])];
+  const state = async () => { const l = await Promise.all(files.map((f) => fetch(f, { cache: 'no-cache' }))); if (l.some((x) => !x.ok)) throw new Error('nicht erreichbar'); return (await Promise.all(l.map((x) => x.text()))).join('\n'); };
+  let first = state().catch(() => null), checking = false;
+  const look = async () => {
+    if (document.hidden || checking) return; checking = true;
+    try { const was = await first, now = await state(); if (!was) first = Promise.resolve(now); else if (now !== was && !document.hidden && !$('#dlg').open && !$('#gate') && !val('#code')) { await busyScan; location.reload(); } } catch { /* ohne Internet später */ }
+    checking = false;
+  };
+  document.addEventListener('visibilitychange', look); setInterval(look, 300000);
+}
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data ?? {});

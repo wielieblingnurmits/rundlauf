@@ -431,4 +431,5 @@ export default {
   "{0} zu klären": "do wyjaśnienia: {0}",
   "Alle anzeigen": "Pokaż wszystkie",
   "Unvollständig": "Niekompletne",
+  "Bisher zugeordnet": "Dotychczas przypisane do",
 };
