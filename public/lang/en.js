@@ -432,4 +432,13 @@ export default {
   "Alle anzeigen": "Show all",
   "Unvollständig": "Incomplete",
   "Bisher zugeordnet": "Currently assigned to",
+  "Alle Behälter umhängen": "Move all containers",
+  "Alle umhängen": "Move all",
+  "Umhängen": "Move",
+  "Kunde: {0}": "Customer: {0}",
+  "Werden umgehängt: {0}": "To be moved: {0}",
+  "Noch draußen: {0}. Diese bleiben zugeordnet, bis sie zurück sind.": "Still out: {0}. These stay assigned until they are back.",
+  "Neu zuordnen zu": "Assign to",
+  "Kunde wird nicht mehr beliefert": "Customer is no longer supplied",
+  "{0} Behälter umgehängt.": "Containers moved: {0}.",
 };

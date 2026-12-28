@@ -432,4 +432,13 @@ export default {
   "Alle anzeigen": "Arată toate",
   "Unvollständig": "Incomplet",
   "Bisher zugeordnet": "Atribuite până acum la",
+  "Alle Behälter umhängen": "Mută toate recipientele",
+  "Alle umhängen": "Mută toate",
+  "Umhängen": "Mută",
+  "Kunde: {0}": "Client: {0}",
+  "Werden umgehängt: {0}": "De mutat: {0}",
+  "Noch draußen: {0}. Diese bleiben zugeordnet, bis sie zurück sind.": "Încă la clienți: {0}. Acestea rămân atribuite până se întorc.",
+  "Neu zuordnen zu": "Atribuie către",
+  "Kunde wird nicht mehr beliefert": "Clientul nu mai este aprovizionat",
+  "{0} Behälter umgehängt.": "Recipiente mutate: {0}.",
 };

@@ -432,4 +432,13 @@ export default {
   "Alle anzeigen": "Показати всі",
   "Unvollständig": "Неповно",
   "Bisher zugeordnet": "Досі закріплено за",
+  "Alle Behälter umhängen": "Перезакріпити всі контейнери",
+  "Alle umhängen": "Перезакріпити всі",
+  "Umhängen": "Перезакріпити",
+  "Kunde: {0}": "Клієнт: {0}",
+  "Werden umgehängt: {0}": "Буде перезакріплено: {0}",
+  "Noch draußen: {0}. Diese bleiben zugeordnet, bis sie zurück sind.": "Ще в клієнтів: {0}. Вони залишаться закріпленими до повернення.",
+  "Neu zuordnen zu": "Закріпити за",
+  "Kunde wird nicht mehr beliefert": "Клієнта більше не обслуговуємо",
+  "{0} Behälter umgehängt.": "Перезакріплено контейнерів: {0}.",
 };
