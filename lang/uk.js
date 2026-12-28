@@ -422,4 +422,13 @@ export default {
   "Das gibt es hier nicht.": "Тут цього немає.",
   "und {0} weitere": "і ще {0}",
   "Oder scanne einfach einen Behälter. Rundlauf erkennt, ob er zurückkommt oder ausgegeben wird.": "Або просто відскануй контейнер. Rundlauf розпізнає, повертається він чи видається.",
+  "Deckel fehlt": "Немає кришки",
+  "Ohne Deckel zurück": "Повернуто без кришки",
+  "Ohne Deckel zurückgenommen": "Прийнято назад без кришки",
+  "Deckel fehlt, gesperrt": "Немає кришки, заблоковано",
+  "Deckel fehlt. Der Behälter ist gesperrt, bis er wieder freigegeben wird.": "Немає кришки. Контейнер заблоковано, доки його не повернуть в обіг.",
+  "Zu klären": "Потребує уваги",
+  "{0} zu klären": "потребує уваги: {0}",
+  "Alle anzeigen": "Показати всі",
+  "Unvollständig": "Неповно",
 };

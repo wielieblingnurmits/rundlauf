@@ -422,4 +422,13 @@ export default {
   "Das gibt es hier nicht.": "Bu burada yok.",
   "und {0} weitere": "ve {0} kap daha",
   "Oder scanne einfach einen Behälter. Rundlauf erkennt, ob er zurückkommt oder ausgegeben wird.": "Ya da doğrudan bir kap tara. Rundlauf, kabın geri mi geldiğini yoksa teslim mi edileceğini anlar.",
+  "Deckel fehlt": "Kapak eksik",
+  "Ohne Deckel zurück": "Kapaksız geri geldi",
+  "Ohne Deckel zurückgenommen": "Kapaksız geri alındı",
+  "Deckel fehlt, gesperrt": "Kapak eksik, engellendi",
+  "Deckel fehlt. Der Behälter ist gesperrt, bis er wieder freigegeben wird.": "Kapak eksik. Kap, yeniden kullanıma açılana kadar engelli kalır.",
+  "Zu klären": "İlgilenilmesi gerekenler",
+  "{0} zu klären": "{0} ilgi bekliyor",
+  "Alle anzeigen": "Tümünü göster",
+  "Unvollständig": "Eksik",
 };

@@ -422,4 +422,13 @@ export default {
   "Das gibt es hier nicht.": "Tego tutaj nie ma.",
   "und {0} weitere": "i jeszcze {0}",
   "Oder scanne einfach einen Behälter. Rundlauf erkennt, ob er zurückkommt oder ausgegeben wird.": "Możesz też po prostu zeskanować pojemnik. Rundlauf rozpozna, czy wraca, czy jest wydawany.",
+  "Deckel fehlt": "Brak pokrywy",
+  "Ohne Deckel zurück": "Zwrócony bez pokrywy",
+  "Ohne Deckel zurückgenommen": "Przyjęto zwrot bez pokrywy",
+  "Deckel fehlt, gesperrt": "Brak pokrywy, zablokowany",
+  "Deckel fehlt. Der Behälter ist gesperrt, bis er wieder freigegeben wird.": "Brak pokrywy. Pojemnik jest zablokowany, dopóki nie zostanie dopuszczony ponownie.",
+  "Zu klären": "Do wyjaśnienia",
+  "{0} zu klären": "do wyjaśnienia: {0}",
+  "Alle anzeigen": "Pokaż wszystkie",
+  "Unvollständig": "Niekompletne",
 };

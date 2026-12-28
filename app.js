@@ -131,11 +131,12 @@ const FORMS = {
     const can = pictures || S.status.mode === 'vorschau', pick = (n, attrs, l) => `<label class="btn">${l}<input type="file" id="${n}" accept="image/*" ${attrs} hidden></label>`;
     return { title: T`Schaden an ${a.no}`, label: T('Speichern'), cancel: a.state === 'gesperrt' ? T('Später') : T('Abbrechen'), body: `${{ frei: `<p class="sub gap">${T('Der Behälter wird dabei gesperrt.')}</p>`, kunde: `<p class="sub gap">${T('Der Behälter wird dabei zurückgenommen und gesperrt.')}</p>` }[a.state] || ''}
       ${can ? `<div class="acts">${pick('shot', 'capture="environment"', T('Foto aufnehmen'))}${pick('shots', 'multiple', T('Bild auswählen'))}</div><div class="shots" id="shots-list"></div>` : `<p class="sub gap">${T('Fotos sind mit diesem Zugang gerade nicht möglich. Der Text reicht aus.')}</p>`}
+      <label style="display:flex;gap:10px;align-items:center;margin-bottom:16px"><input type="checkbox" name="lid" style="margin:0">${T('Deckel fehlt')}</label>
       ${L(T('Was ist beschädigt?'), `<textarea name="text" maxlength="500" placeholder="${T('z. B. Ecke eingedrückt, Deckel fehlt')}"></textarea>`)}`,
       submit: async (fd) => {
-        const text = txt(fd, 'text'), mine = shots; if (!text && !mine.length) C.report(a, { text }); // meldet, was fehlt
+        const text = txt(fd, 'text'), lid = fd.has('lid'), mine = shots; if (!text && !lid && !mine.length) C.report(a, { text }); // meldet, was fehlt
         for (const s of mine) s.id ||= await storeShot(s);
-        await S.change('assets', id, (x) => C.report(x, { text, photos: mine.map((s) => s.id) })); toast(T('Schaden festgehalten.'));
+        await S.change('assets', id, (x) => C.report(x, { text, lid, photos: mine.map((s) => s.id) })); toast(T('Schaden festgehalten.'));
       } }; },
   picture: (src) => ({ title: T('Foto'), cancel: T('Schließen'), body: `<img class="full" src="${esc(src)}" alt="${T('Foto des Schadens')}">` }),
   confirm: ({ title, text, label, run }) => run && ({ title, label, body: `<p>${esc(text)}</p>`, submit: () => run() }),
@@ -206,7 +207,7 @@ async function storeShot(s) {
     }
   }
 }
-const damageList = (a) => (a.damages?.length ? `<section class="sec"><h2>${T('Schäden')}</h2><ul class="rows">${[...a.damages].reverse().map((d) => `<li class="miss"><div class="t"><b>${when(d.at)}</b>${d.doneAt ? `<span class="pill frei">${T('Behoben')}</span>` : `<span class="pill late">${T('Offen')}</span>`}</div>${d.text ? `<p class="note"><bdi>${esc(d.text)}</bdi></p>` : ''}${d.custId ? `<p class="sub">${T`Zuletzt bei ${esc(name('customers', d.custId))}`}</p>` : ''}${d.photos.length ? `<div class="shots">${d.photos.map((p, i) => `<button data-act="picture" data-src="${esc(picSrc(p))}" aria-label="${T`Foto ${i + 1} vergrößern`}"><img src="${esc(picSrc(p))}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}${btn('damage-del', T('Eintrag löschen'), `data-id="${esc(a.id)}" data-at="${d.at}"`, 'link')}</li>`).join('')}</ul></section>` : '');
+const damageList = (a) => (a.damages?.length ? `<section class="sec"><h2>${T('Schäden')}</h2><ul class="rows">${[...a.damages].reverse().map((d) => `<li class="miss"><div class="t"><b>${when(d.at)}</b>${d.doneAt ? `<span class="pill frei">${T('Behoben')}</span>` : `<span class="pill late">${T('Offen')}</span>`}</div>${d.lid ? `<p class="note"><b>${T('Deckel fehlt')}</b></p>` : ''}${d.text ? `<p class="note"><bdi>${esc(d.text)}</bdi></p>` : ''}${d.custId ? `<p class="sub">${T`Zuletzt bei ${esc(name('customers', d.custId))}`}</p>` : ''}${d.photos.length ? `<div class="shots">${d.photos.map((p, i) => `<button data-act="picture" data-src="${esc(picSrc(p))}" aria-label="${T`Foto ${i + 1} vergrößern`}"><img src="${esc(picSrc(p))}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}${btn('damage-del', T('Eintrag löschen'), `data-id="${esc(a.id)}" data-at="${d.at}"`, 'link')}</li>`).join('')}</ul></section>` : '');
 const ask = (o) => openForm('reason', o), confirmBox = (o) => openForm('confirm', o);
 
 // ---- Seiten: head bleibt beim Aktualisieren stehen (Suchfelder), body wird neu gezeichnet
@@ -216,6 +217,16 @@ const empty = (t, p, b = '') => `<div class="empty"><h2>${t}</h2><p class="sub">
 const btn = (act, label, attrs = '', cls = '') => `<button class="${cls}" data-act="${act}" ${attrs}>${label}</button>`;
 const newBtn = (f, label, arg = '') => btn('form', label, `data-form="${f}" data-arg="${esc(arg)}"`, 'main');
 
+// Was Aufmerksamkeit braucht: beschädigt zurück, Deckel fehlt, nur ein Teil einer Lieferung zurück
+function todoBox() {
+  const blocked = D.assets.filter((a) => a.state === 'gesperrt').map((a) => ({ a, d: C.openReports(a).at(-1), at: C.openReports(a).at(-1)?.at || a.log.at(-1).at })).sort((x, y) => y.at - x.at);
+  const short = new Map();
+  for (const d of C.deliveries(D.assets).map(C.delivered)) if (d.open.length && (d.back || d.open.some((a) => C.isOverdue(a)))) short.set(d.custId, [...(short.get(d.custId) || []), ...d.open]);
+  if (!blocked.length && !short.size) return '';
+  const rows = blocked.slice(0, 5).map(({ a, d, at }) => { const s = C.statusOf(a), more = [d?.lid && s !== 'Deckel fehlt' && T('Deckel fehlt'), d?.text].filter(Boolean).join(', '); return `<li><a class="row" href="#behaelter-${esc(a.id)}">${d?.photos.length ? `<img class="ava" style="object-fit:cover" src="${esc(picSrc(d.photos[0]))}" alt="${T('Foto des Schadens')}">` : boxIcon(a)}<span class="grow"><b>${esc(a.no)}</b>${more ? `<span class="sub"><bdi>${esc(more)}</bdi></span>` : ''}<span class="sub">${d?.custId ? T`Zuletzt bei ${esc(name('customers', d.custId))}` + ', ' : ''}${date(C.day(at))}</span></span><span class="pill late">${T(s)}</span></a></li>`; });
+  for (const [id, l] of [...short].sort((x, y) => y[1].filter((a) => C.isOverdue(a)).length - x[1].filter((a) => C.isOverdue(a)).length)) { const late = l.some((a) => C.isOverdue(a)); rows.push(`<li><a class="row" href="#kunde-${esc(id)}">${custAvatar(id)}<span class="grow"><b>${esc(name('customers', id))}</b><span class="sub">${still(l.length)}</span></span><span class="pill ${late ? 'late' : 'draussen'}">${late ? T('Überfällig') : T('Unvollständig')}</span></a></li>`); }
+  return `<section style="margin-top:26px"><div class="head"><h2>${T('Zu klären')}</h2>${blocked.length > 5 ? btn('filter', T('Alle anzeigen'), 'data-state="gesperrt"') : ''}</div><ul class="rows">${rows.join('')}</ul></section>`;
+}
 const PAGES = {
   uebersicht: () => ({ body: () => {
     const v = C.overview(D.assets), out = v.kunde, off = v.gesperrt + v.verloren + v.aussortiert;
@@ -229,9 +240,9 @@ const PAGES = {
     const recent = C.deliveries(D.assets).slice(0, 6);
     return `<section class="hero"><h1>${v.overdue.length ? (v.overdue.length === 1 ? T`${1} Behälter ist überfällig` : T`${v.overdue.length} Behälter sind überfällig`) : out ? T('Alle Behälter im Zeitplan') : T('Alle Behälter im Haus')}</h1><p class="say">${new Date().toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}</p></section>
       <div class="wrap"><div class="grid"><section class="card board"><div class="ring"><svg viewBox="0 0 120 120" role="img" aria-label="${parts.map((x) => `${x[2]}: ${x[1]}`).join(', ')}">${ring}</svg><div><b>${v.total}</b>${T('Behälter')}</div></div>
-        <div class="flow">${parts.map(([k, n, l]) => `<a href="#behaelter" data-act="filter" data-state="${k}" style="--c:var(--c-${k})"><i></i><span>${l}${k === 'draussen' && v.overdue.length ? `<small>${T`${v.overdue.length} überfällig`}</small>` : ''}</span><b>${n}</b></a>`).join('')}</div></section>
+        <div class="flow">${parts.map(([k, n, l]) => `<a href="#behaelter" data-act="filter" data-state="${k}" style="--c:var(--c-${k})"><i></i><span>${l}${k === 'draussen' && v.overdue.length ? `<small>${T`${v.overdue.length} überfällig`}</small>` : ''}${k === 'aus' && v.gesperrt ? `<small>${T`${v.gesperrt} zu klären`}</small>` : ''}</span><b>${n}</b></a>`).join('')}</div></section>
         <section class="quick" aria-label="${T('Schnellstart')}">${q('data-act="go" data-to="waehlen-ausgeben"', T('Ausgeben'), '#ffe9ab', ICON.raus)}${q('data-act="go" data-to="waehlen-zuruecknehmen"', T('Zurücknehmen'), '#dbe2fd', ICON.rein)}${q('data-act="form" data-form="assets"', T('Behälter anlegen'), '#def2e7', ICON.behaelter)}${q('data-act="form" data-form="customer"', T('Neuer Kunde'), '#ebe1f7', ICON.kunden)}</section></div>
-      <div class="two" style="margin-top:18px"><section><div class="head"><h2>${T('Noch draußen')}</h2></div>${miss.length ? `<ul class="rows">${miss.map((m) => `<li class="miss"><div class="t"><a href="#kunde-${esc(m.id)}">${custAvatar(m.id)}<b>${esc(name('customers', m.id))}</b></a><span class="${m.late ? 'pill late' : 'sub'}">${m.late ? T`${m.late} überfällig` : T`bis ${date(m.due)}`}</span></div>${chips(m.l)}</li>`).join('')}</ul>` : `<p class="sub">${T('Alle ausgelieferten Behälter sind zurück.')}</p>`}</section>
+      ${todoBox()}<div class="two" style="margin-top:18px"><section><div class="head"><h2>${T('Noch draußen')}</h2></div>${miss.length ? `<ul class="rows">${miss.map((m) => `<li class="miss"><div class="t"><a href="#kunde-${esc(m.id)}">${custAvatar(m.id)}<b>${esc(name('customers', m.id))}</b></a><span class="${m.late ? 'pill late' : 'sub'}">${m.late ? T`${m.late} überfällig` : T`bis ${date(m.due)}`}</span></div>${chips(m.l)}</li>`).join('')}</ul>` : `<p class="sub">${T('Alle ausgelieferten Behälter sind zurück.')}</p>`}</section>
       <section><div class="head"><h2>${T('Letzte Lieferungen')}</h2></div>${recent.length ? `<ul class="rows">${recent.map((d) => delRow(d)).join('')}</ul>` : `<p class="sub">${T('Noch nichts ausgegeben.')}</p>`}</section></div></div>`;
   } }),
 
@@ -253,9 +264,9 @@ const PAGES = {
   behaelter: (id) => id ? { body: () => {
     const a = S.by('assets', id); if (!a) return gone();
     const t = C.openTrip(a), d = `data-id="${esc(id)}"`, b = (k, l, c) => btn('asset', l, `${d} data-op="${k}"`, c);
-    const A = { frei: [btn('issue-one', T('Ausgeben'), d, 'main'), b('damage', T('Schaden melden')), b('retire', T('Aussortieren'), 'danger')], kunde: [b('back', T('Zurücknehmen'), 'main')], gesperrt: [b('repair', T('Wieder freigeben'), 'main'), b('damage', T('Schaden dokumentieren')), b('retire', T('Aussortieren'), 'danger')], verloren: [b('recover', T('Wiedergefunden'), 'main')], aussortiert: [] }[a.state];
-    if (t) A.push(b('backDamaged', T('Beschädigt zurück')), b('lose', T('Verlust bestätigen'), 'danger'));
-    return `<div class="head"><h1>${esc(a.no)}</h1><span class="pill ${pillOf(a)}">${C.isOverdue(a) ? T('Überfällig') : T(C.STATES[a.state])}</span></div>
+    const A = { frei: [btn('issue-one', T('Ausgeben'), d, 'main'), b('damage', T('Schaden melden')), btn('lid', T('Deckel fehlt'), d), b('retire', T('Aussortieren'), 'danger')], kunde: [b('back', T('Zurücknehmen'), 'main')], gesperrt: [b('repair', T('Wieder freigeben'), 'main'), b('damage', T('Schaden dokumentieren')), b('retire', T('Aussortieren'), 'danger')], verloren: [b('recover', T('Wiedergefunden'), 'main')], aussortiert: [] }[a.state];
+    if (t) A.push(b('backDamaged', T('Beschädigt zurück')), btn('lid', T('Ohne Deckel zurück'), d), b('lose', T('Verlust bestätigen'), 'danger'));
+    return `<div class="head"><h1>${esc(a.no)}</h1><span class="pill ${pillOf(a)}">${C.isOverdue(a) ? T('Überfällig') : T(C.statusOf(a))}</span></div>
       <dl class="facts three"><div><dt>${T('Typ')}</dt><dd>${esc(name('types', a.typeId))}</dd></div><div><dt>${T('Gehört fest zu')}</dt><dd>${esc(a.custId ? name('customers', a.custId) : T('Gemeinsamer Bestand'))}</dd></div>${t ? `<div><dt>${T('Gerade bei')}</dt><dd><a href="#lieferung-${esc(t.custId)}_${C.day(t.outAt)}">${esc(name('customers', t.custId))}</a></dd></div><div><dt>${T('Zurück bis')}</dt><dd>${date(t.due)}</dd></div>` : ''}<div><dt>${T('Umläufe')}</dt><dd>${a.trips.filter((x) => x.outAt).length}</dd></div>${a.alias.length ? `<div><dt>${T('Weitere Codes')}</dt><dd>${esc(a.alias.join(', '))}</dd></div>` : ''}</dl>
       <div class="acts">${A.join('')}</div>
       ${damageList(a)}
@@ -265,7 +276,7 @@ const PAGES = {
     ready: () => { $('#s').value = { draussen: 'kunde' }[wantState] || wantState; wantState = ''; }, body: () => {
       const l = assetFilter(), show = l.slice(0, 200);
       if (!D.assets.length) return empty(T('Noch keine Behälter'), T('Jeder Behälter bekommt eine Nummer und einen dauerhaften QR-Code.'));
-      return `<div class="head"><p class="sub">${T`${l.length} Behälter`}${l.length > show.length ? ', ' + T('die ersten 200 werden gezeigt') : ''}</p><div class="acts">${l.length ? btn('list-labels', T('Etiketten')) + btn('list-assign', T('Alle zuordnen')) + btn('list-csv', T('Liste exportieren')) : ''}</div></div><ul class="rows">${show.map((a) => { const late = C.isOverdue(a), t = C.openTrip(a); return `<li><a class="row" href="#behaelter-${esc(a.id)}">${boxIcon(a)}<span class="grow"><b>${esc(a.no)}</b><span class="sub">${esc([name('types', a.typeId), t ? T`bei ${name('customers', t.custId)}` : a.custId ? name('customers', a.custId) : T('Gemeinsamer Bestand')].join(', '))}</span></span><span class="pill ${pillOf(a)}">${late ? T('Überfällig') : T(C.STATES[a.state])}</span></a></li>`; }).join('')}</ul>`;
+      return `<div class="head"><p class="sub">${T`${l.length} Behälter`}${l.length > show.length ? ', ' + T('die ersten 200 werden gezeigt') : ''}</p><div class="acts">${l.length ? btn('list-labels', T('Etiketten')) + btn('list-assign', T('Alle zuordnen')) + btn('list-csv', T('Liste exportieren')) : ''}</div></div><ul class="rows">${show.map((a) => { const late = C.isOverdue(a), t = C.openTrip(a); return `<li><a class="row" href="#behaelter-${esc(a.id)}">${boxIcon(a)}<span class="grow"><b>${esc(a.no)}</b><span class="sub">${esc([name('types', a.typeId), t ? T`bei ${name('customers', t.custId)}` : a.custId ? name('customers', a.custId) : T('Gemeinsamer Bestand')].join(', '))}</span></span><span class="pill ${pillOf(a)}">${late ? T('Überfällig') : T(C.statusOf(a))}</span></a></li>`; }).join('')}</ul>`;
     } },
 
   kunden: () => ({ head: `<div class="head"><h1>${T('Kunden')}</h1>${newBtn('customer', T('Neuer Kunde'))}</div><div class="search"><input type="search" id="q" placeholder="${T('Name, Art oder Tour')}" aria-label="${T('Kunden suchen')}"></div>`, body: () => {
@@ -341,7 +352,7 @@ function signal(ok) {
 }
 function drawScan() {
   if (!$('#res')) return;
-  const r = scan.res; $('#res').innerHTML = r ? `<div class="res ${r.ok ? 'ok' : 'bad'}">${r.ok ? '✓ ' : '✕ '}${esc(r.title)}${r.text ? `<span>${esc(r.text)}</span>` : ''}${r.html || ''}${r.undo ? btn('undo-scan', T('Rückgängig'), `data-n="${r.undo}"`) : ''}${r.harm ? btn('damage', T('Schaden melden'), `data-id="${esc(r.harm)}"`) : ''}${scan.asset ? btn('drop', T('Abbrechen')) : ''}</div>` : '';
+  const r = scan.res; $('#res').innerHTML = r ? `<div class="res ${r.ok ? 'ok' : 'bad'}">${r.ok ? '✓ ' : '✕ '}${esc(r.title)}${r.text ? `<span>${esc(r.text)}</span>` : ''}${r.html || ''}${r.undo ? btn('undo-scan', T('Rückgängig'), `data-n="${r.undo}"`) : ''}${r.harm ? btn('damage', T('Schaden melden'), `data-id="${esc(r.harm)}"`) + btn('lid', T('Deckel fehlt'), `data-id="${esc(r.harm)}"`) : ''}${scan.asset ? btn('drop', T('Abbrechen')) : ''}</div>` : '';
 }
 const fits = (a, custId) => !a.custId || C.rootId(D.customers, a.custId) === C.rootId(D.customers, custId);
 const picks = (l) => `<div class="chips">${byNo(l).map((a) => `<button data-act="pick" data-code="${esc(a.no)}"${C.isOverdue(a) ? ' class="late"' : ''}>${esc(a.no)}</button>`).join('')}</div>`;
@@ -475,19 +486,20 @@ const ACTS = {
   go: (d) => { location.hash = d.to; },
   filter: (d) => { wantState = d.state; if (location.hash === '#behaelter') route(); else location.hash = 'behaelter'; },
   drop: () => { scan.asset = null; scan.res = null; drawScan(); refresh(); focusCode(); },
-  'undo-scan': (d) => { const x = scan.done.find((y) => y.n === Number(d.n)); if (x && !x.undone) queueScan(async (ctx) => { ctx.asset = S.by('assets', x.id); const a = await S.change('assets', x.id, (y) => C.undo(y, x.before, x.after)); x.undone = true; scan.asset = null; scan.res = { ok: true, title: a.no, text: T`Rückgängig gemacht. Jetzt wieder: ${T(C.STATES[a.state])}.` }; }); },
+  'undo-scan': (d) => { const x = scan.done.find((y) => y.n === Number(d.n)); if (x && !x.undone) queueScan(async (ctx) => { ctx.asset = S.by('assets', x.id); const a = await S.change('assets', x.id, (y) => C.undo(y, x.before, x.after)); x.undone = true; scan.asset = null; scan.res = { ok: true, title: a.no, text: T`Rückgängig gemacht. Jetzt wieder: ${T(C.statusOf(a))}.` }; }); },
   pick: (d) => { $('#code').value = ''; drawHits(); onScan(d.code); }, camera,
   foreign: () => { const f = scan.retry; if (f) ask({ title: T`${f.asset.no} trotzdem ausgeben`, text: T`Er geht an ${name('customers', f.cust)}. Die feste Zuordnung bleibt bestehen.`, label: T('Ausgeben'), run: (reason) => queueScan((ctx) => { ctx.asset = f.asset; return issue(f.asset, f.cust, ctx, reason); }) }); },
   'return-other': () => { const f = scan.retry; if (f) queueScan((ctx) => { ctx.asset = f.asset; return takeBack(f.asset, {}); }); },
   // Behälter war zuerst da, jetzt kommt der Kunde dazu. Weiter geht es bei diesem Kunden.
   give: (d) => { const a = scan.asset; if (!a) return; scan.asset = null; Object.assign(scan, { mode: 'aus', cust: d.id, since: Date.now() }); location.hash = 'ausgeben-' + d.id; queueScan((ctx) => { ctx.asset = a; return issue(a, d.id, ctx); }); },
+  lid: (d) => guard(async () => { await S.change('assets', d.id, (x) => C.report(x, { lid: true })); if (scan.res?.harm === d.id) { scan.res.harm = null; scan.res.undo = null; scan.res.text += ' ' + T('Deckel fehlt') + '.'; } drawScan(); refresh(); }, T('Deckel fehlt. Der Behälter ist gesperrt, bis er wieder freigegeben wird.')),
   damage: (d) => openForm('damage', d.id), picture: (d) => openForm('picture', d.src),
   'shot-del': (d) => { const [s] = shots.splice(Number(d.i), 1); if (s) URL.revokeObjectURL(s.url); drawShots(); },
   'damage-del': (d) => { const at = Number(d.at), x = S.by('assets', d.id)?.damages?.find((y) => y.at === at); if (x) confirmBox({ title: T('Schadenseintrag löschen?'), text: x.photos.length ? T('Text und Fotos werden endgültig gelöscht.') : T('Der Text wird endgültig gelöscht.'), label: T('Löschen'), run: async () => { await S.change('assets', d.id, (a) => C.dropReport(a, at)); toast(T('Eintrag gelöscht.')); for (const p of x.photos) (pictures || { delete: device.dropPhoto }).delete(p).catch((e) => console.warn('Foto nicht gelöscht', e.code)); } }); },
   'issue-one': (d) => { const a = S.by('assets', d.id); location.hash = 'scannen'; setTimeout(() => onScan(a.no)); },
   assign: (d) => openForm('assign', d.ids.split(',')), 'asset-labels': (d) => labelAssets(d.ids.split(',')),
   'list-labels': () => labelAssets(assetFilter().map((a) => a.id)), 'list-assign': () => openForm('assign', assetFilter().map((a) => a.id)),
-  'list-csv': () => offer('Behaelter.csv', async () => new Blob([C.csv([[T('Nummer'), T('Typ'), T('Status'), T('Überfällig'), T('Fester Kunde'), T('Zuletzt bei'), T('Ausgeliefert'), T('Zurück bis'), T('Umläufe')], ...assetFilter().map((a) => { const t = C.openTrip(a); return [a.no, name('types', a.typeId), T(C.STATES[a.state]), C.isOverdue(a) ? T('ja') : T('nein'), a.custId ? name('customers', a.custId) : T('Gemeinsamer Bestand'), t && name('customers', t.custId), t && when(t.outAt), t?.due, a.trips.filter((x) => x.outAt).length]; })])], { type: 'text/csv' })),
+  'list-csv': () => offer('Behaelter.csv', async () => new Blob([C.csv([[T('Nummer'), T('Typ'), T('Status'), T('Überfällig'), T('Fester Kunde'), T('Zuletzt bei'), T('Ausgeliefert'), T('Zurück bis'), T('Umläufe')], ...assetFilter().map((a) => { const t = C.openTrip(a); return [a.no, name('types', a.typeId), T(C.statusOf(a)), C.isOverdue(a) ? T('ja') : T('nein'), a.custId ? name('customers', a.custId) : T('Gemeinsamer Bestand'), t && name('customers', t.custId), t && when(t.outAt), t?.due, a.trips.filter((x) => x.outAt).length]; })])], { type: 'text/csv' })),
   asset: ({ id, op }) => {
     const n = S.by('assets', id)?.no;
     ({ back: () => simple(id, (a) => C.giveBack(a), T('Zurückgenommen.')), backDamaged: () => openForm('damage', id), 
@@ -496,7 +508,7 @@ const ACTS = {
   'sample-load': () => guard(async () => { if (D.assets.some((a) => !a.id.startsWith('bsp-'))) throw new C.RuleError('VORHANDEN', T('Beispieldaten lassen sich nur laden, solange noch keine eigenen Behälter angelegt sind.')); toast(T('Beispieldaten werden geladen …')); if (form) closeForm(); const r = await S.loadSample(sampleData()); if (r.errors.length) throw r.errors[0]; toast(T('Beispieldaten sind geladen.')); }),
   'sample-clear': () => confirmBox({ title: T('Beispieldaten entfernen?'), text: T('Alle mitgelieferten Kunden und Behälter werden gelöscht, samt ihrer Lieferungen. Selbst angelegte Einträge bleiben.'), label: T('Entfernen'), run: async () => { const r = await S.clearSample(); if (r.errors.length) throw r.errors[0]; toast(T('Beispieldaten entfernt.')); } }),
 };
-const DRIVER_ACTS = ['close', 'logout', 'form', 'settings', 'view', 'tour', 'camera', 'pick', 'undo-scan', 'return-other', 'damage', 'shot-del', 'picture'];
+const DRIVER_ACTS = ['close', 'logout', 'form', 'settings', 'view', 'tour', 'camera', 'pick', 'undo-scan', 'return-other', 'damage', 'lid', 'shot-del', 'picture'];
 document.addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (!el || (driver() && !DRIVER_ACTS.includes(el.dataset.act))) return; if (el.tagName === 'A') e.preventDefault(); ACTS[el.dataset.act]?.(el.dataset, el); });
 document.addEventListener('input', (e) => { if (e.target.id === 'code') drawHits(); if (['q', 's', 'k'].includes(e.target.id)) refresh(); });
 document.addEventListener('change', (e) => { if (e.target.id === 'lang') setLang(e.target.value); if (['shot', 'shots'].includes(e.target.id)) { addShots([...e.target.files]); e.target.value = ''; } if (e.target.id === 'photo') { photo(e.target.files[0]); e.target.value = ''; } });

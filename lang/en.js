@@ -422,4 +422,13 @@ export default {
   "Das gibt es hier nicht.": "This does not exist here.",
   "und {0} weitere": "and {0} more",
   "Oder scanne einfach einen Behälter. Rundlauf erkennt, ob er zurückkommt oder ausgegeben wird.": "Or just scan a container. Rundlauf knows whether it is coming back or being handed out.",
+  "Deckel fehlt": "Lid missing",
+  "Ohne Deckel zurück": "Returned without lid",
+  "Ohne Deckel zurückgenommen": "Taken back without lid",
+  "Deckel fehlt, gesperrt": "Lid missing, blocked",
+  "Deckel fehlt. Der Behälter ist gesperrt, bis er wieder freigegeben wird.": "Lid missing. The container is blocked until it is released again.",
+  "Zu klären": "Needs attention",
+  "{0} zu klären": "{0} to resolve",
+  "Alle anzeigen": "Show all",
+  "Unvollständig": "Incomplete",
 };
