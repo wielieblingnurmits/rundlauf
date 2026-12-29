@@ -341,7 +341,7 @@ function scanPage(mode, custId) {
   return { head: `${top || `<div class="head"><h1>${mode ? `<a href="#kunde-${esc(custId)}">${esc(c.name)}</a>` : T('Scannen')}</h1>${mode ? `<div class="seg">${tab('aus', 'ausgeben', T('Ausgeben'))}${tab('ein', 'zuruecknehmen', T('Zurücknehmen'))}</div>` : ''}</div>`}
     <div class="scan"><section class="box"><h2 id="scan-hint">${{ aus: T('Behälter ausgeben'), ein: driver() ? T('Behälter abholen') : T('Behälter zurücknehmen'), laden: T('Behälter laden') }[mode] || T('Behälter scannen')}</h2><form id="scan-form"><input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" placeholder="${T('Nummer eintippen')}" aria-label="${T('Code oder Nummer')}"><button>${T('Buchen')}</button></form><div id="hits"></div><div class="acts">${btn('camera', T('Kamera'))}<label class="btn light">${T('Foto aufnehmen')}<input type="file" id="photo" accept="image/*" capture="environment" hidden></label></div>
       ${['aus', 'laden'].includes(mode) ? '' : `<label class="chk"><input type="checkbox" id="dmg">${T('Behälter ist beschädigt')}</label>`}
-      <video id="video" playsinline muted hidden></video><div id="res" aria-live="assertive"></div></section><section id="body"></section></div>`,
+      <div class="cam" hidden><video id="video" playsinline muted hidden></video></div><div id="res" aria-live="assertive"></div></section><section id="body"></section></div>`,
     ready: () => { drawScan(); focusCode(); autoCamera(); }, body: scanSide };
 }
 const gone = () => empty(T('Nicht gefunden'), T('Dieser Eintrag ist nicht vorhanden oder wurde entfernt.'), `<a class="btn" href="#${driver() ? 'fahrer' : 'uebersicht'}">${driver() ? T('Zur Tour') : T('Zur Übersicht')}</a>`);
@@ -412,14 +412,14 @@ let busyScan = Promise.resolve();
 const queueScan = (fn) => (busyScan = busyScan.then(async () => {
   const slow = setTimeout(() => { const r = $('#res'); if (r) r.innerHTML = `<div class="res">${T('Wird gebucht …')}</div>`; }, 250), ctx = {};
   try { if (S.status.mode === 'laden') throw new C.RuleError('LADEN', T('Die Daten werden noch geladen.')); await fn(ctx); signal(scan.res?.ok !== false); }
-  catch (e) { scan.res = { ok: false, title: message(e), html: (ctx.asset ? about(ctx.asset) : '') + (e.code === 'FREMDER_KUNDE' ? btn('foreign', T('Ausnahmsweise erlauben')) : e.code === 'ANDERER_KUNDE' ? btn('return-other', T('Dort zurücknehmen')) : '') }; if (ctx.asset) scan.retry = { asset: ctx.asset, cust: ctx.cust }; scan.asset = null; signal(false); }
+  catch (e) { scan.res = { ok: false, title: message(e), html: (e.read ? `<span style="overflow-wrap:anywhere">${T`Gelesen: ${`<bdi>${esc(e.read)}</bdi>`}`}</span>${btn('scan-new', T('Neu scannen'))}` : '') + (ctx.asset ? about(ctx.asset) : '') + (e.code === 'FREMDER_KUNDE' ? btn('foreign', T('Ausnahmsweise erlauben')) : e.code === 'ANDERER_KUNDE' ? btn('return-other', T('Dort zurücknehmen')) : '') }; if (ctx.asset) scan.retry = { asset: ctx.asset, cust: ctx.cust }; scan.asset = null; signal(false); }
   finally { clearTimeout(slow); }
   drawScan(); refresh();
 }));
 const onScan = (raw) => { const code = C.norm(raw); if (code && !$('#dlg').open) return queueScan((ctx) => handleScan(code, ctx)); };
 async function handleScan(code, ctx) {
   const asset = C.findAsset(D.assets, code) || (/^\d{1,6}$/.test(code) && C.findAsset(D.assets, 'B-' + code.replace(/^0+(?=\d)/, '').padStart(4, '0'))); // „22“ meint B-0022
-  if (!asset) throw new C.RuleError('UNBEKANNT', T('Dieser Code ist nicht bekannt. Es wurde nichts gebucht.'));
+  if (!asset) throw Object.assign(new C.RuleError('UNBEKANNT', /^A\.\w{8}/.test(code) ? T('Dieser Behälter ist auf diesem Gerät nicht angelegt. Es wurde nichts gebucht.') : T('Dieser Code ist nicht bekannt. Es wurde nichts gebucht.')), { read: code.length > 60 ? code.slice(0, 60) + '…' : code });
   ctx.asset = asset;
   if (scan.mode === 'laden') return loadScan(asset);
   if (scan.mode === 'aus') return issue(asset, scan.cust, ctx);
@@ -450,9 +450,13 @@ async function takeBack(a, o) {
 // Kamera und Foto
 let stream = null, lastCode = '', lastAt = 0;
 let starting = false, cameraOff = false; // cameraOff: selbst ausgeschaltet oder nicht erlaubt, dann nicht von allein wieder starten
+// Frisch anfangen: Meldung weg, Kamera an. Nach einem Fehler darf auch derselbe Code sofort noch einmal gelesen werden,
+// nach einer Buchung nicht, sonst würde sie gleich wieder umgedreht.
+function clearScan() { if (scan.res && !scan.res.ok) lastCode = ''; else lastAt = Date.now(); Object.assign(scan, { res: null, asset: null, retry: null, last: '' }); }
+function newScan() { clearScan(); cameraOff = false; $('#code').value = ''; if ($('#dmg')) $('#dmg').checked = false; drawHits(); drawScan(); refresh(); scrollTo(0, 0); autoCamera(); focusCode(); }
 const touch = matchMedia('(pointer: coarse)').matches;
 const focusCode = () => { if (!touch) $('#code')?.focus({ preventScroll: true }); }; // am Handy würde sonst die Tastatur aufgehen
-function showCamera(on) { const v = $('#video'); if (!v) return; v.hidden = !on; v.closest('.box').classList.toggle('live', on); $('[data-act=camera]').textContent = on ? T('Kamera aus') : T('Kamera'); }
+function showCamera(on) { const v = $('#video'); if (!v) return; v.hidden = v.parentNode.hidden = !on; v.closest('.box').classList.toggle('live', on); $('[data-act=camera]').textContent = on ? T('Kamera aus') : T('Kamera'); }
 function stopCamera() { stream?.getTracks().forEach((t) => t.stop()); stream = null; if ($('#video')) $('#video').srcObject = null; showCamera(false); }
 // Am Handy geht die Kamera beim Öffnen einer Scan-Seite von allein an.
 const autoCamera = () => { if ((touch || stream) && !cameraOff && $('#video') && !document.hidden && !$('#dlg').open) startCamera(); };
@@ -499,6 +503,7 @@ const ACTS = {
   go: (d) => { location.hash = d.to; },
   filter: (d) => { wantState = d.state; if (location.hash === '#behaelter') route(); else location.hash = 'behaelter'; },
   drop: () => { scan.asset = null; scan.res = null; drawScan(); refresh(); focusCode(); },
+  'scan-new': () => newScan(),
   'undo-scan': (d) => { const x = scan.done.find((y) => y.n === Number(d.n)); if (x && !x.undone) queueScan(async (ctx) => { ctx.asset = S.by('assets', x.id); const a = await S.change('assets', x.id, (y) => C.undo(y, x.before, x.after)); x.undone = true; scan.asset = null; scan.res = { ok: true, title: a.no, text: T`Rückgängig gemacht. Jetzt wieder: ${T(C.statusOf(a))}.` }; }); },
   pick: (d) => { $('#code').value = ''; drawHits(); onScan(d.code); }, camera,
   foreign: () => { const f = scan.retry; if (f) ask({ title: T`${f.asset.no} trotzdem ausgeben`, text: T`Er geht an ${name('customers', f.cust)}. Die feste Zuordnung bleibt bestehen.`, label: T('Ausgeben'), run: (reason) => queueScan((ctx) => { ctx.asset = f.asset; return issue(f.asset, f.cust, ctx, reason); }) }); },
@@ -521,7 +526,7 @@ const ACTS = {
   'sample-load': () => guard(async () => { if (D.assets.some((a) => !a.id.startsWith('bsp-'))) throw new C.RuleError('VORHANDEN', T('Beispieldaten lassen sich nur laden, solange noch keine eigenen Behälter angelegt sind.')); toast(T('Beispieldaten werden geladen …')); if (form) closeForm(); const r = await S.loadSample(sampleData()); if (r.errors.length) throw r.errors[0]; toast(T('Beispieldaten sind geladen.')); }),
   'sample-clear': () => confirmBox({ title: T('Beispieldaten entfernen?'), text: T('Alle mitgelieferten Kunden und Behälter werden gelöscht, samt ihrer Lieferungen. Selbst angelegte Einträge bleiben.'), label: T('Entfernen'), run: async () => { const r = await S.clearSample(); if (r.errors.length) throw r.errors[0]; toast(T('Beispieldaten entfernt.')); } }),
 };
-const DRIVER_ACTS = ['close', 'logout', 'form', 'settings', 'view', 'tour', 'camera', 'pick', 'undo-scan', 'return-other', 'damage', 'lid', 'shot-del', 'picture'];
+const DRIVER_ACTS = ['close', 'logout', 'form', 'settings', 'view', 'tour', 'camera', 'pick', 'scan-new', 'undo-scan', 'return-other', 'damage', 'lid', 'shot-del', 'picture'];
 document.addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (!el || (driver() && !DRIVER_ACTS.includes(el.dataset.act))) return; if (el.tagName === 'A') e.preventDefault(); ACTS[el.dataset.act]?.(el.dataset, el); });
 document.addEventListener('input', (e) => { if (e.target.id === 'code') drawHits(); if (['q', 's', 'k'].includes(e.target.id)) refresh(); });
 document.addEventListener('change', (e) => { if (e.target.id === 'lang') setLang(e.target.value); if (['shot', 'shots'].includes(e.target.id)) { addShots([...e.target.files]); e.target.value = ''; } if (e.target.id === 'photo') { photo(e.target.files[0]); e.target.value = ''; } });
@@ -530,12 +535,13 @@ document.addEventListener('submit', (e) => { if (e.target.id !== 'scan-form') re
 // ---- Navigation und Zeichnen
 const ICON = { uebersicht: '<path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z"/>', lieferungen: '<path d="M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4M17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4"/>', raus: '<path d="M12 15V4M7 9l5-5 5 5M5 14v6h14v-6"/>', rein: '<path d="M12 4v11M7 10l5 5 5-5M5 14v6h14v-6"/>', scannen: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16"/>', behaelter: '<path d="M5 9h14l-1.5 11h-11zM3 5h18v4H3z"/>', kunden: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 0 1 0 8M19 15c2 1 3 3 3 6"/>' };
 const NAV = [['uebersicht', T('Übersicht')], ['kunden', T('Kunden')], ['scannen', T('Scannen')], ['behaelter', T('Behälter')], ['lieferungen', T('Lieferungen')]];
-let page = null, key = '', last = '';
+let page = null, key = '', last = '', from = '';
 function route() {
   const h = decodeURIComponent(location.hash.slice(1)) || (driver() ? 'fahrer' : 'uebersicht'), i = h.indexOf('-'), id = i < 0 ? '' : h.slice(i + 1); key = i < 0 ? h : h.slice(0, i);
   if (!PAGES[key]) key = 'uebersicht';
   const out = driver(); if (out !== ['fahrer', 'laden', 'abholen'].includes(key)) key = out ? 'fahrer' : 'uebersicht';
   const wait = S.status.mode === 'laden' || !role.known; document.body.classList.toggle('driver', out && role.known);
+  if (from !== location.hash) { from = location.hash; clearScan(); }
   page = wait ? null : PAGES[key](id); last = ''; if (page?.body !== scanSide) stopCamera();
   const at = { lieferung: 'lieferungen', kunde: 'kunden', ausgeben: 'scannen', zuruecknehmen: 'scannen', waehlen: 'scannen' }[key] || key;
   $('#nav').innerHTML = (out ? [] : NAV).map(([k, n, c = '']) => `<a class="${c}" href="#${k}"${k === at ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k] || ''}</svg>${n}</a>`).join('');
@@ -561,6 +567,8 @@ function onData() {
     if (mode !== S.status.mode) { mode = S.status.mode; route(); } else refresh();
   });
 }
+// „Scannen“ noch einmal antippen, während die Seite schon offen ist: neuer Scan
+$('#nav').addEventListener('click', (e) => { const a = e.target.closest('a'); if (a && a.getAttribute('href') === '#scannen' && location.hash === '#scannen' && $('#code')) { e.preventDefault(); newScan(); } });
 addEventListener('hashchange', () => { if (!document.body.classList.contains('gate')) route(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); else { refresh(); autoCamera(); } });
 

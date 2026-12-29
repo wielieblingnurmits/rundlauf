@@ -442,4 +442,7 @@ export default {
   "Kunde wird nicht mehr beliefert": "Müşteriye artık teslimat yapılmıyor",
   "{0} Behälter umgehängt.": "Taşınan kap: {0}.",
   "Zählt nicht mehr mit, weil schon zurückgenommen oder verloren: {0}": "Geri alındığı veya kaybolduğu için artık sayılmıyor: {0}",
+  "Dieser Behälter ist auf diesem Gerät nicht angelegt. Es wurde nichts gebucht.": "Bu kap bu cihazda kayıtlı değil. Hiçbir işlem kaydedilmedi.",
+  "Gelesen: {0}": "Okunan: {0}",
+  "Neu scannen": "Yeniden tara",
 };

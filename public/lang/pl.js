@@ -442,4 +442,7 @@ export default {
   "Kunde wird nicht mehr beliefert": "Klient nie jest już obsługiwany",
   "{0} Behälter umgehängt.": "Przepisane pojemniki: {0}.",
   "Zählt nicht mehr mit, weil schon zurückgenommen oder verloren: {0}": "Nie są już liczone, bo zostały zwrócone lub zgubione: {0}",
+  "Dieser Behälter ist auf diesem Gerät nicht angelegt. Es wurde nichts gebucht.": "Ten pojemnik nie jest utworzony na tym urządzeniu. Nic nie zapisano.",
+  "Gelesen: {0}": "Odczytano: {0}",
+  "Neu scannen": "Skanuj ponownie",
 };

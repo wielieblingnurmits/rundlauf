@@ -442,4 +442,7 @@ export default {
   "Kunde wird nicht mehr beliefert": "Клієнта більше не обслуговуємо",
   "{0} Behälter umgehängt.": "Перезакріплено контейнерів: {0}.",
   "Zählt nicht mehr mit, weil schon zurückgenommen oder verloren: {0}": "Більше не враховуються, бо вже повернуті або втрачені: {0}",
+  "Dieser Behälter ist auf diesem Gerät nicht angelegt. Es wurde nichts gebucht.": "Цей контейнер не створено на цьому пристрої. Нічого не записано.",
+  "Gelesen: {0}": "Зчитано: {0}",
+  "Neu scannen": "Сканувати знову",
 };

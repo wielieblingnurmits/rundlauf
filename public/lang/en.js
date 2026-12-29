@@ -442,4 +442,7 @@ export default {
   "Kunde wird nicht mehr beliefert": "Customer is no longer supplied",
   "{0} Behälter umgehängt.": "Containers moved: {0}.",
   "Zählt nicht mehr mit, weil schon zurückgenommen oder verloren: {0}": "No longer counted because already taken back or lost: {0}",
+  "Dieser Behälter ist auf diesem Gerät nicht angelegt. Es wurde nichts gebucht.": "This container has not been created on this device. Nothing was booked.",
+  "Gelesen: {0}": "Read: {0}",
+  "Neu scannen": "Scan again",
 };

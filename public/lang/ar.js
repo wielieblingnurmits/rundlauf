@@ -442,4 +442,7 @@ export default {
   "Kunde wird nicht mehr beliefert": "لم يعد يتم التوريد لهذا العميل",
   "{0} Behälter umgehängt.": "الحاويات المنقولة: {0}.",
   "Zählt nicht mehr mit, weil schon zurückgenommen oder verloren: {0}": "لم تعد تُحتسب لأنها استُرجعت أو فُقدت: {0}",
+  "Dieser Behälter ist auf diesem Gerät nicht angelegt. Es wurde nichts gebucht.": "هذه الحاوية غير مُنشأة على هذا الجهاز. لم يتم تسجيل شيء.",
+  "Gelesen: {0}": "المقروء: {0}",
+  "Neu scannen": "مسح جديد",
 };

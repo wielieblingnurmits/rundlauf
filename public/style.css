@@ -25,7 +25,8 @@ input,select,textarea{width:100%;min-height:50px;padding:10px 16px;border:2px so
 input:focus,select:focus,textarea:focus{outline:0;border-color:var(--blue);background-color:var(--card)}
 select{appearance:none;padding-inline-end:40px;background:var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23857e96' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 15px center/13px}
 textarea{min-height:92px;resize:vertical}::placeholder{color:light-dark(#756f84,#a099b0);opacity:1}
-input[type=checkbox]{width:22px;min-height:22px;height:22px;accent-color:var(--blue)}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:24px;min-height:24px;height:24px;padding:0;border:2px solid #a9a4b8;border-radius:7px;background:#fff center/16px no-repeat}
+input[type=checkbox]:checked{border-color:var(--blue);background-color:var(--blue);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.5l3.2 3.2L13 4.8'/%3E%3C/svg%3E")}
 /* Seitenleiste */
 .top{grid-row:1/4;position:sticky;top:0;height:100vh;height:100dvh;display:flex;flex-direction:column;gap:30px;padding:26px 16px 18px;background:var(--card)}
 .brand{display:flex;align-items:center;gap:11px;padding:0 8px;font-weight:700;font-size:21px;text-decoration:none}
@@ -88,9 +89,9 @@ section>.head{margin-bottom:10px}.acts{display:flex;flex-wrap:wrap;gap:8px}
 .scan{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;align-items:start}.scan>#body{background:var(--card);border-radius:30px;box-shadow:var(--shadow);padding:clamp(18px,2.2vw,28px)}.scan .rows{background:none;box-shadow:none;padding:0}
 .box{background:var(--sun);color:#3d3852;border-radius:30px;padding:clamp(20px,2.6vw,32px);color-scheme:light}
 .box h2{font-size:24px;margin-bottom:18px}.box form{display:flex;gap:8px}.box form input{flex:1;font-size:18px;min-height:60px;background:#fff;color:#3d3852;border-radius:20px}.box form button{min-height:60px;border-radius:20px;background:#5a5472;color:#fff}
-.box .acts{margin-top:10px}.box .acts>*{background:#ffffff8c;color:#3d3852}.box .acts>*:hover{background:#fff}.box video{width:100%;border-radius:22px;margin-top:14px;background:#3d3852;max-height:46vh;object-fit:cover;display:block}
+.box .acts{margin-top:10px}.box .acts>*{background:#ffffff8c;color:#3d3852}.box .acts>*:hover{background:#fff}.cam{position:relative;aspect-ratio:16/10;margin-top:14px;border-radius:22px;overflow:hidden;background:#3d3852}.cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 /* Kamera an: Bild zuerst, direkt darunter die Eingabe von Hand, dann das Ergebnis */
-.box.live{display:flex;flex-direction:column}.box.live h2{margin-bottom:0}.box.live video{order:1;aspect-ratio:16/10}.box.live form{order:2;margin-top:14px}.box.live #hits{order:3}.box.live #res{order:4}.box.live .chk{order:5}.box.live .acts{order:6}#hits .sub{color:inherit}#hits .chips button{background:#fff;color:#3d3852}
+.box.live{display:flex;flex-direction:column}.box.live h2{margin-bottom:0}.box.live .cam{order:1}.box.live form{order:2;margin-top:14px}.box.live #hits{order:3}.box.live #res{order:4}.box.live .chk{order:5}.box.live .acts{order:6}#hits .sub{color:inherit}#hits .chips button{background:#fff;color:#3d3852}
 .box label.chk{display:flex;align-items:center;gap:10px;margin-top:18px;font-weight:500}
 .res{margin-top:18px;padding:16px 18px;border-radius:20px;font-weight:700;font-size:17px;background:#fff;color:#3d3852}
 .res.ok{background:#e4f6ec;color:#225f45}.res.bad{background:#fff;color:#a63a2a;box-shadow:inset 0 0 0 2px #e59a8d}.res span{display:block;font-weight:400;font-size:16px}.res button{margin-top:12px;background:#fff;color:#3d3852}

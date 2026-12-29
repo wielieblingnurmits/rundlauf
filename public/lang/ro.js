@@ -442,4 +442,7 @@ export default {
   "Kunde wird nicht mehr beliefert": "Clientul nu mai este aprovizionat",
   "{0} Behälter umgehängt.": "Recipiente mutate: {0}.",
   "Zählt nicht mehr mit, weil schon zurückgenommen oder verloren: {0}": "Nu se mai numără, deoarece au fost preluate înapoi sau pierdute: {0}",
+  "Dieser Behälter ist auf diesem Gerät nicht angelegt. Es wurde nichts gebucht.": "Acest recipient nu este creat pe acest dispozitiv. Nu s-a înregistrat nimic.",
+  "Gelesen: {0}": "Citit: {0}",
+  "Neu scannen": "Scanează din nou",
 };
