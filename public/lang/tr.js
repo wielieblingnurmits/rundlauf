@@ -441,4 +441,5 @@ export default {
   "Neu zuordnen zu": "Yeni atama",
   "Kunde wird nicht mehr beliefert": "Müşteriye artık teslimat yapılmıyor",
   "{0} Behälter umgehängt.": "Taşınan kap: {0}.",
+  "Zählt nicht mehr mit, weil schon zurückgenommen oder verloren: {0}": "Geri alındığı veya kaybolduğu için artık sayılmıyor: {0}",
 };

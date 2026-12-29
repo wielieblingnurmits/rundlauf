@@ -441,4 +441,5 @@ export default {
   "Neu zuordnen zu": "Przypisz do",
   "Kunde wird nicht mehr beliefert": "Klient nie jest już obsługiwany",
   "{0} Behälter umgehängt.": "Przepisane pojemniki: {0}.",
+  "Zählt nicht mehr mit, weil schon zurückgenommen oder verloren: {0}": "Nie są już liczone, bo zostały zwrócone lub zgubione: {0}",
 };

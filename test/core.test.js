@@ -100,5 +100,9 @@ test('Beladen: zählt auf Vollständigkeit, nichts doppelt, nichts Fremdes', () 
   assert.equal(C.delivered(D()).out, 2); as[0] = C.giveBack(as[0]); as[1] = C.giveBack(as[1]); const x = C.delivered(D()); assert.equal(x.back, 2); assert.equal(x.open.length, 0); assert.equal(D().open.length, 1);
 });
 test('Ohne Beladescan zählt bei der Abholung alles; Altes steht nicht mehr zum Beladen an', () => {
+  // Vor dem Laden zurückgenommen: zählt beim Laden nicht mit; erneut ausgegeben wieder schon
+  const two = ['L-1', 'L-2'].map((n) => give(asset(n))); two[0] = { id: 'L-1', ...C.loadUp(two[0], C.deliveries(two)[0], { customers }) }; two[1] = { id: 'L-2', ...C.giveBack(two[1]) };
+  let g = C.deliveries(two)[0]; assert.deepEqual([g.out, g.loaded, g.tour, g.gone.map((a) => a.no).join()], [2, 1, 1, 'L-2']); assert.equal(C.toLoad(g).length, 0);
+  two[1] = give(two[1]); g = C.deliveries(two)[0]; assert.deepEqual([g.loaded, g.tour, g.gone.length, C.toLoad(g).length], [1, 2, 0, 1]);
   const old = C.deliveries([give(asset(), { now: Date.now() - 5 * DAY })])[0]; assert.equal(C.toLoad(old).length, 0); assert.equal(C.delivered(old).out, 1);
 });

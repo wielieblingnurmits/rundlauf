@@ -441,4 +441,5 @@ export default {
   "Neu zuordnen zu": "Assign to",
   "Kunde wird nicht mehr beliefert": "Customer is no longer supplied",
   "{0} Behälter umgehängt.": "Containers moved: {0}.",
+  "Zählt nicht mehr mit, weil schon zurückgenommen oder verloren: {0}": "No longer counted because already taken back or lost: {0}",
 };
