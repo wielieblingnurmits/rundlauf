@@ -176,7 +176,10 @@ export function replaceCode(a, reason, now = Date.now()) {
 // ---- Lieferungen: gleicher Kunde, gleicher Tag
 const tally = (d) => {
   const open = d.items.filter((x) => !x.t.end), back = d.items.filter((x) => x.t.end === 'zurueck');
-  return { ...d, out: d.items.length, open: open.map((x) => x.a), back: back.length, lost: d.items.length - open.length - back.length, loaded: d.items.filter((x) => x.t.loadedAt).length, due: open.map((x) => x.t.due).sort()[0] || null };
+  // gone: vor dem Laden zurückgenommen oder verloren, zählt beim Laden nicht mit
+  const tour = d.items.filter((x) => x.t.loadedAt || !x.t.end);
+  return { ...d, out: d.items.length, open: open.map((x) => x.a), back: back.length, lost: d.items.length - open.length - back.length, loaded: d.items.filter((x) => x.t.loadedAt).length,
+    tour: tour.length, gone: [...new Set(d.items.map((x) => x.a))].filter((a) => !tour.some((x) => x.a === a)), due: open.map((x) => x.t.due).sort()[0] || null };
 };
 // Noch zu beladen: offene, ungeladene Behälter aus Lieferungen von heute oder gestern.
 export const toLoad = (d, today = day()) => (d.date >= addDays(today, -1) ? d.items.filter((x) => !x.t.end && !x.t.loadedAt).map((x) => x.a) : []);

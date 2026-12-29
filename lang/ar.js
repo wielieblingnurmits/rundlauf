@@ -441,4 +441,5 @@ export default {
   "Neu zuordnen zu": "تخصيص إلى",
   "Kunde wird nicht mehr beliefert": "لم يعد يتم التوريد لهذا العميل",
   "{0} Behälter umgehängt.": "الحاويات المنقولة: {0}.",
+  "Zählt nicht mehr mit, weil schon zurückgenommen oder verloren: {0}": "لم تعد تُحتسب لأنها استُرجعت أو فُقدت: {0}",
 };

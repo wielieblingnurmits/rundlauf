@@ -441,4 +441,5 @@ export default {
   "Neu zuordnen zu": "Atribuie către",
   "Kunde wird nicht mehr beliefert": "Clientul nu mai este aprovizionat",
   "{0} Behälter umgehängt.": "Recipiente mutate: {0}.",
+  "Zählt nicht mehr mit, weil schon zurückgenommen oder verloren: {0}": "Nu se mai numără, deoarece au fost preluate înapoi sau pierdute: {0}",
 };

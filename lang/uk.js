@@ -441,4 +441,5 @@ export default {
   "Neu zuordnen zu": "Закріпити за",
   "Kunde wird nicht mehr beliefert": "Клієнта більше не обслуговуємо",
   "{0} Behälter umgehängt.": "Перезакріплено контейнерів: {0}.",
+  "Zählt nicht mehr mit, weil schon zurückgenommen oder verloren: {0}": "Більше не враховуються, бо вже повернуті або втрачені: {0}",
 };
